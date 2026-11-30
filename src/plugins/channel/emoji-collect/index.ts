@@ -1,5 +1,5 @@
 import type {PluginContext} from '../../../core/context.js';
-import {emojiCollectInbound, emojiRelabelPlaceholders} from '../../../core/emoji-stash/index.js';
+import {emojiCollectInbound} from '../../../core/emoji-stash/index.js';
 import type {IncomingMessage} from '../../../core/message.js';
 import type {HandlerResponse} from '../../../core/reply.js';
 import {logger} from '../../../utils/logger.js';
@@ -34,13 +34,6 @@ export const emojiCollectPlugin: Plugin = {
             } catch (error) {
                 logger.warn('表情没收下', {
                     messageId: message.messageId,
-                    error: error instanceof Error ? error.message : String(error),
-                });
-            }
-            try {
-                await emojiRelabelPlaceholders(ctx.env, {limit: 12, llmLimit: 1});
-            } catch (error) {
-                logger.warn('旧表情没重标上', {
                     error: error instanceof Error ? error.message : String(error),
                 });
             }

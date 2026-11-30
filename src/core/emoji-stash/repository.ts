@@ -1,4 +1,5 @@
 import {normalizeEmojiStashCategory, type EmojiStashCategory} from './categories.js';
+import {emojiNameBase, isPlaceholderEmojiName, timestampEmojiName} from './names.js';
 import {EMOJI_STATUSES, type EmojiRecord, type EmojiStatus} from './types.js';
 
 interface EmojiRow {
@@ -101,44 +102,60 @@ function mapRow(row: EmojiRow): EmojiRecord {
     };
 }
 
-export async function listEmojiNames(db: D1Database): Promise<string[]> {
-    await ensureEmojiSchema(db);
-    const result = await db.prepare('SELECT name FROM emoji_stash').all<{name: string}>();
-    return (result.results ?? []).map((row) => row.name.trim().toLowerCase());
+async function emojiNameTaken(db: D1Database, name: string): Promise<boolean> {
+    const row = await db.prepare('SELECT 1 AS ok FROM emoji_stash WHERE name = ? LIMIT 1')
+        .bind(name)
+        .first<{ok: number}>();
+    return row != null;
 }
 
-function isPlaceholderNameRow(name: string): boolean {
-    const normalized = name.trim().toLowerCase();
-    return /^e[0-9a-f]{32}$/u.test(normalized) || /^emoji_[a-f0-9_]+$/u.test(normalized);
+/** 底座空着就用底座（正在改的那条不算占用）。占用了直接加时间戳，只查一次。 */
+export async function claimUniqueEmojiName(
+    db: D1Database,
+    desiredName: string,
+    seed: string,
+    exceptName?: string,
+): Promise<string> {
+    await ensureEmojiSchema(db);
+    const base = emojiNameBase(desiredName, seed);
+    const except = exceptName?.trim().toLowerCase() || '';
+    if (base === except || !(await emojiNameTaken(db, base))) return base;
+    return timestampEmojiName(base);
+}
+
+async function placeholderNames(db: D1Database): Promise<string[]> {
+    const slug = await db.prepare(
+        "SELECT name FROM emoji_stash WHERE name LIKE 'emoji\\_%' ESCAPE '\\'",
+    ).all<{name: string}>();
+    const hex = await db.prepare(
+        "SELECT name FROM emoji_stash WHERE name >= 'e' AND name < 'f' AND length(name) = 33",
+    ).all<{name: string}>();
+    const names = [...(slug.results ?? []), ...(hex.results ?? [])].map((row) => row.name);
+    return names.filter((name) => isPlaceholderEmojiName(name));
 }
 
 export async function listPlaceholderEmojis(db: D1Database, limit: number): Promise<EmojiRecord[]> {
     await ensureEmojiSchema(db);
     const take = Math.min(Math.max(limit, 1), 80);
-    const result = await db.prepare(
-        `SELECT * FROM emoji_stash
-         WHERE (length(name) = 33 AND name LIKE 'e%') OR name LIKE 'emoji_%'
-         ORDER BY id ASC LIMIT ?`,
-    ).bind(take).all<EmojiRow>();
-    return (result.results ?? [])
-        .map(mapRow)
-        .filter((row) => isPlaceholderNameRow(row.name));
+    const names = (await placeholderNames(db)).slice(0, take);
+    const items: EmojiRecord[] = [];
+    for (const name of names) {
+        const row = await getEmojiByName(db, name);
+        if (row) items.push(row);
+    }
+    return items;
 }
 
 export async function countPlaceholderEmojis(db: D1Database): Promise<number> {
     await ensureEmojiSchema(db);
-    const result = await db.prepare(
-        `SELECT name FROM emoji_stash
-         WHERE (length(name) = 33 AND name LIKE 'e%') OR name LIKE 'emoji_%'`,
-    ).all<{name: string}>();
-    return (result.results ?? []).filter((row) => isPlaceholderNameRow(row.name)).length;
+    return (await placeholderNames(db)).length;
 }
 
 export async function getEmojiByMd5(db: D1Database, md5: string): Promise<EmojiRecord | null> {
     await ensureEmojiSchema(db);
     const normalized = md5.trim().toLowerCase();
     if (!normalized) return null;
-    const row = await db.prepare('SELECT * FROM emoji_stash WHERE lower(md5) = ? LIMIT 1')
+    const row = await db.prepare('SELECT * FROM emoji_stash WHERE md5 = ? LIMIT 1')
         .bind(normalized)
         .first<EmojiRow>();
     return row ? mapRow(row) : null;
@@ -148,7 +165,7 @@ export async function getEmojiByName(db: D1Database, name: string): Promise<Emoj
     await ensureEmojiSchema(db);
     const normalized = name.trim().toLowerCase();
     if (!normalized) return null;
-    const row = await db.prepare('SELECT * FROM emoji_stash WHERE lower(name) = ? LIMIT 1')
+    const row = await db.prepare('SELECT * FROM emoji_stash WHERE name = ? LIMIT 1')
         .bind(normalized)
         .first<EmojiRow>();
     return row ? mapRow(row) : null;

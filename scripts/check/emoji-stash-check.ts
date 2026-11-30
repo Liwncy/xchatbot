@@ -28,11 +28,11 @@ assert.deepEqual(normalizeChineseTags(['无奈', 'shrug', '摊手摊手摊手摊
 assert.deepEqual(normalizeTags(['cow', 'worried', '无奈', 'cow']), ['牛', '担心', '无奈']);
 assert.deepEqual(translateTags(['cat', 'facepalm', 'misc']), ['猫', '捂脸', '杂项']);
 assert.equal(describeEmoji('worried_cow', ['cow', 'worried'], 'react').includes('牛'), true);
-assert.equal(resolveUniqueEmojiName('担心的牛', ['担心的牛'], 'x'), '担心的牛_2');
+assert.match(resolveUniqueEmojiName('担心的牛', ['担心的牛'], 'x'), /^担心的牛_[0-9a-z]+$/u);
 assert.equal(nameFromEmojiLabel({name: '摊手猫'}, [], 'x'), '摊手猫');
-assert.equal(nameFromEmojiLabel({description: '无奈摊手'}, ['无奈摊手'], 'x'), '无奈摊手_2');
+assert.match(nameFromEmojiLabel({description: '无奈摊手'}, ['无奈摊手'], 'x'), /^无奈摊手_[0-9a-z]+$/u);
 assert.equal(nameFromEmojiLabel({tags: ['猫', '无奈']}, [], 'x'), '猫无奈');
-assert.equal(nameFromEmojiLabel(null, ['表情'], 'x'), '表情_2');
+assert.match(nameFromEmojiLabel(null, ['表情'], 'x'), /^表情_[0-9a-z]+$/u);
 assert.equal(isPlaceholderEmojiName('e37dffdc4c975ef8bee6852e770e2e5d6'), true);
 assert.equal(isPlaceholderEmojiName('emoji_37dffdc4c975'), true);
 assert.equal(isPlaceholderEmojiName('摊手猫'), false);
@@ -54,8 +54,8 @@ assert.deepEqual(extractEmojiBracketCommand('好的[微笑][摊手猫]'), {type:
 assert.deepEqual(extractEmojiBracketCommand('[#无奈]'), {type: 'tag', value: '无奈'});
 assert.equal(extractEmojiBracketCommand('没有括号'), null);
 assert.equal(fallbackEmojiName('37dffdc4c975ef8bee6852e770e2e5d6').startsWith('emoji_'), true);
-assert.equal(resolveUniqueEmojiName('shrug_cat', ['shrug_cat'], 'x'), 'shrug_cat_2');
-assert.equal(resolveUniqueEmojiName('shrug_cat', ['shrug_cat', 'shrug_cat_2'], 'x'), 'shrug_cat_3');
+assert.match(resolveUniqueEmojiName('shrug_cat', ['shrug_cat'], 'x'), /^shrug_cat_[0-9a-z]+$/u);
+assert.match(resolveUniqueEmojiName('shrug_cat', ['shrug_cat', 'shrug_cat_2'], 'x'), /^shrug_cat_[0-9a-z]+$/u);
 assert.equal(isEphemeralImageUrl('http://wxapp.tc.qq.com/262/20304/stodownload?m=abc&filekey=xx'), false);
 assert.equal(isDurableImageUrl('http://wxapp.tc.qq.com/262/20304/stodownload?m=abc'), true);
 assert.equal(isDurableImageUrl('https://file.upfile.live/abc'), true);

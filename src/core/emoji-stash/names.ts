@@ -41,20 +41,38 @@ export function isPlaceholderEmojiName(name: string): boolean {
     return /^e[0-9a-f]{32}$/u.test(normalized) || /^emoji_[a-f0-9_]+$/u.test(normalized);
 }
 
+export function desiredEmojiName(
+    labeled: {name?: string; description?: string; tags?: string[]} | null,
+): string {
+    return labeled?.name?.trim()
+        || labeled?.description?.trim()
+        || labeled?.tags?.slice(0, 2).join('')
+        || '表情';
+}
+
 export function nameFromEmojiLabel(
     labeled: {name?: string; description?: string; tags?: string[]} | null,
     existingNames: string[],
     seed: string,
 ): string {
-    const desired = labeled?.name?.trim()
-        || labeled?.description?.trim()
-        || labeled?.tags?.slice(0, 2).join('')
-        || '表情';
-    return resolveUniqueEmojiName(desired, existingNames, seed);
+    return resolveUniqueEmojiName(desiredEmojiName(labeled), existingNames, seed);
+}
+
+export function emojiNameBase(desiredName: string, seed: string): string {
+    const trimmed = desiredName.trim();
+    return HAS_CJK.test(trimmed)
+        ? trimmed.replace(/\s+/g, '').slice(0, 16)
+        : slugifyToken(trimmed)
+            || `emoji_${slugifyToken(seed).slice(0, 8) || Date.now().toString(36)}`;
 }
 
 export function fallbackEmojiTags(category: EmojiStashCategory): string[] {
     return [EMOJI_STASH_CATEGORY_LABELS[category]];
+}
+
+/** 重名时直接加时间戳，不再从 _2 挨个试。 */
+export function timestampEmojiName(base: string, now = Date.now()): string {
+    return `${base}_${now.toString(36)}`;
 }
 
 export function resolveUniqueEmojiName(
@@ -62,13 +80,7 @@ export function resolveUniqueEmojiName(
     existingNames: string[],
     seed: string,
 ): string {
-    const trimmed = desiredName.trim();
-    const base = HAS_CJK.test(trimmed)
-        ? trimmed.replace(/\s+/g, '').slice(0, 16)
-        : slugifyToken(trimmed)
-            || `emoji_${slugifyToken(seed).slice(0, 8) || Date.now().toString(36)}`;
+    const base = emojiNameBase(desiredName, seed);
     if (!existingNames.includes(base)) return base;
-    let index = 2;
-    while (existingNames.includes(`${base}_${index}`)) index += 1;
-    return `${base}_${index}`;
+    return timestampEmojiName(base);
 }

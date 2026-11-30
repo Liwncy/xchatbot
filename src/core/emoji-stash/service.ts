@@ -2,21 +2,20 @@ import type {Env} from '../../types/env.js';
 import {FileUploader} from '../../utils/file-uploader.js';
 import {normalizeEmojiStashCategory, resolveEmojiStashCategoryToken} from './categories.js';
 import {
+    desiredEmojiName,
     fallbackEmojiName,
     fallbackEmojiTags,
     isPlaceholderEmojiName,
-    nameFromEmojiLabel,
     normalizeTags,
-    resolveUniqueEmojiName,
 } from './names.js';
 import {describeEmoji} from './tag-zh.js';
 import {
+    claimUniqueEmojiName,
     countPlaceholderEmojis,
     getEmojiById,
     getEmojiByMd5,
     getEmojiByName,
     insertEmojiIfNew,
-    listEmojiNames,
     listDisabledEmojis,
     listEmojis,
     listPlaceholderEmojis,
@@ -113,9 +112,9 @@ export async function emojiCollectInbound(
     const seeUrl = storeUrl || options.imgUrl?.trim() || '';
     const inspected = seeUrl ? await inspectEmojiFromImage(env, seeUrl) : {labeled: null, meta: null};
     const labeled = inspected.labeled;
-    const existingNames = await listEmojiNames(env.XBOT_DB);
+    const name = await claimUniqueEmojiName(env.XBOT_DB, desiredEmojiName(labeled), md5);
     return insertEmojiIfNew(env.XBOT_DB, {
-        name: nameFromEmojiLabel(labeled, existingNames, md5),
+        name,
         description: labeled?.description || '收到的表情',
         md5,
         imgUrl: storeUrl,
@@ -162,7 +161,6 @@ export async function emojiRelabelPlaceholders(
     const limit = Math.min(Math.max(options?.limit ?? 8, 1), 40);
     let llmBudget = Math.min(Math.max(options?.llmLimit ?? 2, 0), 8);
     const candidates = await listPlaceholderEmojis(db, Math.min(limit + 8, 50));
-    const existingNames = await listEmojiNames(db);
     let updated = 0;
     let skipped = 0;
     const names: string[] = [];
@@ -186,10 +184,11 @@ export async function emojiRelabelPlaceholders(
             skipped += 1;
             continue;
         }
-        const nextName = nameFromEmojiLabel(
-            labeled,
-            existingNames.filter((name) => name !== row.name),
+        const nextName = await claimUniqueEmojiName(
+            db,
+            desiredEmojiName(labeled),
             row.md5 ?? String(row.id),
+            row.name,
         );
         await upsertEmoji(db, {
             existingId: row.id,
@@ -206,7 +205,6 @@ export async function emojiRelabelPlaceholders(
             height: meta.height,
             source: row.source,
         });
-        existingNames.push(nextName);
         names.push(nextName);
         updated += 1;
     }
@@ -252,10 +250,8 @@ export async function emojiSave(
             ? await getEmojiByName(db, options.name)
             : null;
 
-    const existingNames = await listEmojiNames(db);
-    const namesForUnique = existing ? existingNames.filter((name) => name !== existing.name) : existingNames;
     const desiredName = options.name?.trim() || existing?.name || fallbackEmojiName(seed);
-    const name = resolveUniqueEmojiName(desiredName, namesForUnique, seed);
+    const name = await claimUniqueEmojiName(db, desiredName, seed, existing?.name);
     const category = normalizeEmojiStashCategory(options.category ?? existing?.category ?? 'misc');
     const fromOptions = normalizeTags(options.tags);
     const tags = fromOptions.length
@@ -335,11 +331,11 @@ export async function emojiUpdate(
 
     let nextName = existing.name;
     if (options.newName?.trim()) {
-        const existingNames = await listEmojiNames(db);
-        nextName = resolveUniqueEmojiName(
+        nextName = await claimUniqueEmojiName(
+            db,
             options.newName,
-            existingNames.filter((name) => name !== existing.name),
             existing.md5 ?? String(existing.id),
+            existing.name,
         );
     }
 
