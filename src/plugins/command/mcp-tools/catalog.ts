@@ -642,7 +642,7 @@ export const MENUS: Record<string, string[]> = {
         '#表情列表',
         '#表情收藏 [引用图] [说明]',
         '#表情修改 名字 新说明',
-        '#表情重标',
+        '#表情重标 [引用图] 或 名字',
         '#表情禁用 [引用图] 或 名字 或 md5',
         '#表情已禁',
         '#表情恢复 名字 或 md5',
@@ -771,7 +771,12 @@ export const VERBS: VerbRoute[] = [
         if (parts.length < 2) return need('名字和新说明写后面，比如 #表情修改 摊手 无奈');
         return ok({name: parts[0], description: parts.slice(1).join(' ')});
     }, map: 'json'},
-    {verbs: ['表情重标'], server: 'local', tool: 'emoji_relabel', ownerOnly: true, fail: '没标成', args: () => ok({}), map: 'json'},
+    {verbs: ['表情重标'], server: 'local', tool: 'emoji_relabel', ownerOnly: true, fail: '没标成', args: (ctx) => {
+        const md5 = mediaMd5(ctx.message, ctx.tail);
+        if (md5) return ok({md5});
+        const name = ctx.tail.trim();
+        return name ? ok({name}) : ok({});
+    }, map: 'json'},
     // 群友
     {verbs: ['群友花名'], server: 'local', tool: 'peer_search', fail: '这群还没记谁', args: peerSearchArgs, map: 'json'},
     {verbs: ['群友转交'], server: 'local', tool: 'peer_match', fail: '不会', args: peerMatchArgs, map: 'json'},

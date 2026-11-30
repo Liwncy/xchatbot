@@ -7,6 +7,7 @@ export {
     emojiListBanned,
     emojiPickByName,
     emojiPickRandom,
+    emojiRelabelOne,
     emojiRelabelPlaceholders,
     emojiRestore,
     emojiSave,

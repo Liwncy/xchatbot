@@ -35,6 +35,10 @@ assert.equal(nameFromEmojiLabel({tags: ['猫', '无奈']}, [], 'x'), '猫无奈'
 assert.match(nameFromEmojiLabel(null, ['表情'], 'x'), /^表情_[0-9a-z]+$/u);
 assert.equal(isPlaceholderEmojiName('e37dffdc4c975ef8bee6852e770e2e5d6'), true);
 assert.equal(isPlaceholderEmojiName('emoji_37dffdc4c975'), true);
+assert.equal(isPlaceholderEmojiName('表情'), true);
+assert.equal(isPlaceholderEmojiName('表情_77'), true);
+assert.equal(isPlaceholderEmojiName('表情_mx2znq2b'), true);
+assert.equal(isPlaceholderEmojiName('表情包'), false);
 assert.equal(isPlaceholderEmojiName('摊手猫'), false);
 assert.equal(normalizeEmojiStashCategory('没有'), 'misc');
 assert.equal(resolveEmojiStashCategoryToken('搞笑'), 'funny');

@@ -184,28 +184,7 @@ export async function emojiRelabelPlaceholders(
             skipped += 1;
             continue;
         }
-        const nextName = await claimUniqueEmojiName(
-            db,
-            desiredEmojiName(labeled),
-            row.md5 ?? String(row.id),
-            row.name,
-        );
-        await upsertEmoji(db, {
-            existingId: row.id,
-            name: nextName,
-            description: labeled.description?.trim() || row.description,
-            md5: row.md5,
-            imgUrl: row.imgUrl,
-            mime: meta.mime,
-            category: labeled.category ?? row.category,
-            tags: labeled.tags.length ? labeled.tags : row.tags,
-            status: row.status,
-            size: meta.size,
-            width: meta.width,
-            height: meta.height,
-            source: row.source,
-        });
-        names.push(nextName);
+        names.push(await writeRelabel(db, row, labeled, meta));
         updated += 1;
     }
 
@@ -219,6 +198,67 @@ export async function emojiRelabelPlaceholders(
         message = skipped ? `这批没标上，还剩 ${remaining} 个` : `还剩 ${remaining} 个`;
     }
     return {updated, skipped, remaining, names, message};
+}
+
+async function writeRelabel(
+    db: D1Database,
+    row: EmojiRecord,
+    labeled: {name?: string; description?: string; tags: string[]; category?: EmojiRecord['category']},
+    meta: {mime: string | null; size: number | null; width: number | null; height: number | null},
+): Promise<string> {
+    const nextName = await claimUniqueEmojiName(
+        db,
+        desiredEmojiName(labeled),
+        row.md5 ?? String(row.id),
+        row.name,
+    );
+    await upsertEmoji(db, {
+        existingId: row.id,
+        name: nextName,
+        description: labeled.description?.trim() || row.description,
+        md5: row.md5,
+        imgUrl: row.imgUrl,
+        mime: meta.mime,
+        category: labeled.category ?? row.category,
+        tags: labeled.tags.length ? labeled.tags : row.tags,
+        status: row.status,
+        size: meta.size,
+        width: meta.width,
+        height: meta.height,
+        source: row.source,
+    });
+    return nextName;
+}
+
+/** 指定一张重看。引用来的用 md5，不然用名字。 */
+export async function emojiRelabelOne(
+    env: Env,
+    options: {md5?: string; name?: string},
+): Promise<{message: string}> {
+    if (!env.XBOT_DB) return {message: '库还没接上'};
+    const db = env.XBOT_DB;
+    let md5: string | null = null;
+    try {
+        md5 = options.md5 ? normalizeMd5(options.md5) : null;
+    } catch {
+        md5 = null;
+    }
+    const name = options.name?.trim();
+    let row = md5 ? await getEmojiByMd5(db, md5) : null;
+    if (!row && name) row = await getEmojiByName(db, name);
+    if (!row) return {message: '没找着这张'};
+
+    let labeled = labelFromExisting(row);
+    let meta = {mime: row.mime, size: row.size, width: row.width, height: row.height};
+    const seeUrl = pickDurableImageUrl(row.imgUrl);
+    if (seeUrl) {
+        const seen = await inspectEmojiFromImage(env, seeUrl);
+        if (seen.labeled) labeled = seen.labeled;
+        if (seen.meta) meta = seen.meta;
+    }
+    if (!labeled) return {message: '这张没标上'};
+    const nextName = await writeRelabel(db, row, labeled, meta);
+    return {message: nextName === row.name ? `还是${nextName}` : `好，改成${nextName}了`};
 }
 
 export async function emojiSave(

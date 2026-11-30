@@ -124,13 +124,17 @@ export async function claimUniqueEmojiName(
 }
 
 async function placeholderNames(db: D1Database): Promise<string[]> {
-    const slug = await db.prepare(
+    const queries = [
+        "SELECT name FROM emoji_stash WHERE name = '表情'",
+        "SELECT name FROM emoji_stash WHERE name LIKE '表情\\_%' ESCAPE '\\'",
         "SELECT name FROM emoji_stash WHERE name LIKE 'emoji\\_%' ESCAPE '\\'",
-    ).all<{name: string}>();
-    const hex = await db.prepare(
         "SELECT name FROM emoji_stash WHERE name >= 'e' AND name < 'f' AND length(name) = 33",
-    ).all<{name: string}>();
-    const names = [...(slug.results ?? []), ...(hex.results ?? [])].map((row) => row.name);
+    ];
+    const names: string[] = [];
+    for (const sql of queries) {
+        const rows = await db.prepare(sql).all<{name: string}>();
+        for (const row of rows.results ?? []) names.push(row.name);
+    }
     return names.filter((name) => isPlaceholderEmojiName(name));
 }
 

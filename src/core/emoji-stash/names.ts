@@ -35,10 +35,12 @@ export function fallbackEmojiName(seed: string): string {
     return slug.startsWith('emoji_') ? slug : `emoji_${slug.slice(0, 12)}`;
 }
 
-/** 自动收当时用 md5 顶的占位名，可以重标。 */
+/** 还没起上具体名字的，可以重标。中文占位是「表情」或「表情_」加数字、时间戳。 */
 export function isPlaceholderEmojiName(name: string): boolean {
     const normalized = name.trim().toLowerCase();
-    return /^e[0-9a-f]{32}$/u.test(normalized) || /^emoji_[a-f0-9_]+$/u.test(normalized);
+    return /^e[0-9a-f]{32}$/u.test(normalized)
+        || /^emoji_[a-f0-9_]+$/u.test(normalized)
+        || /^表情(?:_[0-9a-z]+)?$/u.test(normalized);
 }
 
 export function desiredEmojiName(

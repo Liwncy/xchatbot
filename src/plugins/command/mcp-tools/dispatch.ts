@@ -31,7 +31,7 @@ import {
     type MatchedRoute,
     type RouteServer,
 } from './catalog.js';
-import {emojiGet, emojiRelabelPlaceholders, emojiSave, emojiSearch, emojiUpdate} from '../../../core/emoji-stash/index.js';
+import {emojiGet, emojiRelabelOne, emojiRelabelPlaceholders, emojiSave, emojiSearch, emojiUpdate} from '../../../core/emoji-stash/index.js';
 import {formatPeerList, peerBan, peerMatch, peerSave, peerSearch} from '../../../core/peer-roster/index.js';
 import {runLlmConfig} from '../../../core/llm/index.js';
 import {buildMemberCard} from '../../../core/member-card/index.js';
@@ -194,6 +194,9 @@ async function callLocalTool(env: Env, name: string, args: Record<string, unknow
         return asLocalResult({reply: card.reply});
     }
     if (name === 'emoji_relabel') {
+        const md5 = typeof args.md5 === 'string' ? args.md5 : '';
+        const emojiName = typeof args.name === 'string' ? args.name : '';
+        if (md5 || emojiName) return asLocalResult(await emojiRelabelOne(env, {md5, name: emojiName}));
         return asLocalResult(await emojiRelabelPlaceholders(env, {limit: 20, llmLimit: 5}));
     }
     if (name === 'emoji_update') {
