@@ -60,7 +60,7 @@ function uploadName(mime: string): string {
 }
 
 export async function prepareEmojiImage(imageUrl: string): Promise<{url: string; meta: ImageMeta}> {
-    const response = await fetch(imageUrl);
+    const response = await fetch(imageUrl, {signal: AbortSignal.timeout(8_000)});
     if (!response.ok) throw new Error(`图没拉下来 ${response.status}`);
     const headerMime = response.headers.get('content-type')?.split(';')[0]?.trim() || '';
     const buffer = await response.arrayBuffer();
@@ -108,6 +108,7 @@ export async function inspectEmojiFromImage(
             system: LLM_PROMPTS.emojiLabel,
             user: '给这张表情写检索字段。',
             imageUrl: prepared.url,
+            timeoutMs: 12_000,
         });
         const labeled = raw ? normalizeLabel(raw) : null;
         return {

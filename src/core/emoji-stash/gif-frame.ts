@@ -1,7 +1,8 @@
 /** 从 GIF 里挑有内容的一帧，编成 PNG，给看图模型用。 */
 
 const MAX_SIDE = 512;
-const MAX_FRAMES = 48;
+const MAX_GIF_BYTES = 200_000;
+const DECODE_FRAMES = 2;
 
 function interlacedRows(height: number): number[] {
     const rows: number[] = [];
@@ -96,18 +97,24 @@ function lzwDecode(minCodeSize: number, data: Uint8Array, pixelCount: number): U
     return outLen > 0 ? out : null;
 }
 
-interface GifFrame {
-    indices: Uint8Array;
+interface GifPackedFrame {
     left: number;
     top: number;
     width: number;
     height: number;
     colors: Uint8Array;
     transparent: number | null;
-    disposal: number;
+    interlaced: boolean;
+    minCodeSize: number;
+    data: Uint8Array;
 }
 
-function drawFrame(canvas: Uint8Array, screenWidth: number, screenHeight: number, frame: GifFrame): void {
+function drawFrame(
+    canvas: Uint8Array,
+    screenWidth: number,
+    screenHeight: number,
+    frame: {indices: Uint8Array; left: number; top: number; width: number; height: number; colors: Uint8Array; transparent: number | null},
+): void {
     const {indices, left, top, width, height, colors, transparent} = frame;
     for (let y = 0; y < height; y += 1) {
         const dy = top + y;
@@ -128,22 +135,6 @@ function drawFrame(canvas: Uint8Array, screenWidth: number, screenHeight: number
     }
 }
 
-function clearFrame(canvas: Uint8Array, screenWidth: number, screenHeight: number, frame: GifFrame): void {
-    for (let y = 0; y < frame.height; y += 1) {
-        const dy = frame.top + y;
-        if (dy < 0 || dy >= screenHeight) continue;
-        for (let x = 0; x < frame.width; x += 1) {
-            const dx = frame.left + x;
-            if (dx < 0 || dx >= screenWidth) continue;
-            const pixel = (dy * screenWidth + dx) * 4;
-            canvas[pixel] = 0;
-            canvas[pixel + 1] = 0;
-            canvas[pixel + 2] = 0;
-            canvas[pixel + 3] = 0;
-        }
-    }
-}
-
 function inkScore(canvas: Uint8Array): number {
     let score = 0;
     for (let i = 0; i < canvas.length; i += 4) {
@@ -154,7 +145,7 @@ function inkScore(canvas: Uint8Array): number {
     return score;
 }
 
-function parseGifFrames(bytes: Uint8Array): {width: number; height: number; frames: GifFrame[]} | null {
+function parseGifFrames(bytes: Uint8Array): {width: number; height: number; frames: GifPackedFrame[]} | null {
     if (bytes.length < 13 || bytes[0] !== 0x47 || bytes[1] !== 0x49 || bytes[2] !== 0x46) return null;
     const width = bytes[6] | (bytes[7] << 8);
     const height = bytes[8] | (bytes[9] << 8);
@@ -169,10 +160,9 @@ function parseGifFrames(bytes: Uint8Array): {width: number; height: number; fram
         cursor += count * 3;
     }
 
-    const frames: GifFrame[] = [];
+    const frames: GifPackedFrame[] = [];
     let transparent: number | null = null;
-    let disposal = 1;
-    while (cursor < bytes.length && frames.length < MAX_FRAMES) {
+    while (cursor < bytes.length) {
         const marker = bytes[cursor];
         cursor += 1;
         if (marker === 0x3b) break;
@@ -183,7 +173,6 @@ function parseGifFrames(bytes: Uint8Array): {width: number; height: number; fram
             if (label === 0xf9) {
                 const block = readSubBlocks(bytes, cursor);
                 if (!block || block.data.length < 4) return null;
-                disposal = (block.data[0] >> 2) & 0x07;
                 transparent = (block.data[0] & 0x01) ? block.data[3] : null;
                 cursor = block.next;
                 continue;
@@ -216,23 +205,18 @@ function parseGifFrames(bytes: Uint8Array): {width: number; height: number; fram
         cursor = image.next;
         const pixelCount = frameWidth * frameHeight;
         if (pixelCount <= 0 || pixelCount > MAX_SIDE * MAX_SIDE) return null;
-        const decoded = lzwDecode(minCodeSize, image.data, pixelCount);
-        if (!decoded) return null;
-        const indices = (imagePacked & 0x40)
-            ? deinterlace(decoded, frameWidth, frameHeight)
-            : decoded;
         frames.push({
-            indices,
             left,
             top,
             width: frameWidth,
             height: frameHeight,
             colors,
             transparent,
-            disposal: disposal || 1,
+            interlaced: (imagePacked & 0x40) !== 0,
+            minCodeSize,
+            data: image.data,
         });
         transparent = null;
-        disposal = 1;
     }
     return frames.length ? {width, height, frames} : null;
 }
@@ -253,19 +237,21 @@ function deinterlace(indices: Uint8Array, width: number, height: number): Uint8A
 function pickInkFrame(bytes: Uint8Array): {rgba: Uint8Array; width: number; height: number} | null {
     const parsed = parseGifFrames(bytes);
     if (!parsed) return null;
-    const canvas = new Uint8Array(parsed.width * parsed.height * 4);
+    const chosen = [...parsed.frames].sort((a, b) => b.data.length - a.data.length).slice(0, DECODE_FRAMES);
     let bestScore = 0;
     let best: Uint8Array | null = null;
-    for (const frame of parsed.frames) {
-        const backup = frame.disposal === 3 ? canvas.slice() : null;
-        drawFrame(canvas, parsed.width, parsed.height, frame);
+    for (const packed of chosen) {
+        const pixelCount = packed.width * packed.height;
+        const decoded = lzwDecode(packed.minCodeSize, packed.data, pixelCount);
+        if (!decoded) continue;
+        const indices = packed.interlaced ? deinterlace(decoded, packed.width, packed.height) : decoded;
+        const canvas = new Uint8Array(parsed.width * parsed.height * 4);
+        drawFrame(canvas, parsed.width, parsed.height, {...packed, indices});
         const score = inkScore(canvas);
-        if (score > 0 && score >= bestScore) {
+        if (score > bestScore) {
             bestScore = score;
-            best = canvas.slice();
+            best = canvas;
         }
-        if (frame.disposal === 2) clearFrame(canvas, parsed.width, parsed.height, frame);
-        else if (frame.disposal === 3 && backup) canvas.set(backup);
     }
     return best ? {rgba: best, width: parsed.width, height: parsed.height} : null;
 }
@@ -343,6 +329,7 @@ async function encodePng(rgba: Uint8Array, width: number, height: number): Promi
 
 /** 有内容就返回那一帧的 PNG。空帧、太大、解不开都返回 null。 */
 export async function gifContentFramePng(bytes: Uint8Array): Promise<Uint8Array | null> {
+    if (bytes.byteLength > MAX_GIF_BYTES) return null;
     try {
         const frame = pickInkFrame(bytes);
         if (!frame) return null;

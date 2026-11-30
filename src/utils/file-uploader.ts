@@ -35,6 +35,7 @@ export class FileUploader {
             form.set('file_name', fileName);
 
             const linkResponse = await fetch(DEFAULT_GET_UPLOAD_LINK_URL, {
+                signal: AbortSignal.timeout(8_000),
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
@@ -56,6 +57,7 @@ export class FileUploader {
             }
 
             const uploadResponse = await fetch(uploadUrl, {
+                signal: AbortSignal.timeout(8_000),
                 method: 'PUT',
                 headers: {'Content-Type': contentType},
                 body: toBlob(data, contentType),
