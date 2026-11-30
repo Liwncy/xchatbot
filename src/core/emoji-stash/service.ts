@@ -3,6 +3,7 @@ import {FileUploader} from '../../utils/file-uploader.js';
 import {normalizeEmojiStashCategory, resolveEmojiStashCategoryToken} from './categories.js';
 import {
     desiredEmojiName,
+    emojiPrefixKey,
     fallbackEmojiName,
     fallbackEmojiTags,
     isPlaceholderEmojiName,
@@ -12,12 +13,14 @@ import {describeEmoji} from './tag-zh.js';
 import {
     claimUniqueEmojiName,
     countPlaceholderEmojis,
+    holdEmojiName,
     getEmojiById,
     getEmojiByMd5,
     getEmojiByName,
     insertEmojiIfNew,
     listDisabledEmojis,
     listEmojis,
+    listEmojisByPrefix,
     listPlaceholderEmojis,
     normalizeEmojiStatus,
     pickRandomEmoji,
@@ -128,63 +131,54 @@ export async function emojiCollectInbound(
     });
 }
 
-const GENERIC_EMOJI_DESC = /^(收到的表情|表情)$/u;
-const HAS_CJK = /[\u4e00-\u9fff]/u;
+const RELABEL_LOOKS = 5;
 
-function labelFromExisting(row: EmojiRecord): {name?: string; description?: string; tags: string[]; category?: EmojiRecord['category']} | null {
-    const description = row.description.trim();
-    const tags = row.tags.filter((tag) => HAS_CJK.test(tag) && tag !== '表情');
-    const descOk = HAS_CJK.test(description) && !GENERIC_EMOJI_DESC.test(description);
-    if (!descOk && !tags.length) return null;
-    return {
-        name: descOk ? description.slice(0, 8) : tags.slice(0, 2).join(''),
-        description: descOk ? description : undefined,
-        tags: tags.length ? tags : row.tags,
-        category: row.category,
-    };
-}
-
-function descriptionNeedsRefresh(description: string): boolean {
-    const text = description.trim();
-    if (!text || GENERIC_EMOJI_DESC.test(text) || !HAS_CJK.test(text)) return true;
-    return [...text].length < 16;
+async function relabelFromImage(env: Env, db: D1Database, row: EmojiRecord): Promise<string | null> {
+    const seeUrl = pickDurableImageUrl(row.imgUrl);
+    if (!seeUrl) return null;
+    const seen = await inspectEmojiFromImage(env, seeUrl);
+    if (!seen.labeled) return null;
+    return writeRelabel(db, row, seen.labeled, {
+        mime: seen.meta?.mime ?? row.mime,
+        size: seen.meta?.size ?? row.size,
+        width: seen.meta?.width ?? row.width,
+        height: seen.meta?.height ?? row.height,
+    });
 }
 
 export async function emojiRelabelPlaceholders(
     env: Env,
-    options?: {limit?: number; llmLimit?: number},
+    options?: {limit?: number},
 ): Promise<{updated: number; skipped: number; remaining: number; names: string[]; message: string}> {
     if (!env.XBOT_DB) {
         return {updated: 0, skipped: 0, remaining: 0, names: [], message: '库还没接上'};
     }
     const db = env.XBOT_DB;
-    const limit = Math.min(Math.max(options?.limit ?? 8, 1), 40);
-    let llmBudget = Math.min(Math.max(options?.llmLimit ?? 2, 0), 8);
+    const limit = Math.min(Math.max(options?.limit ?? RELABEL_LOOKS, 1), 8);
     const candidates = await listPlaceholderEmojis(db, Math.min(limit + 8, 50));
     let updated = 0;
     let skipped = 0;
+    let looks = 0;
     const names: string[] = [];
 
     for (const row of candidates) {
-        if (updated >= limit) break;
+        if (looks >= limit) break;
         if (!isPlaceholderEmojiName(row.name)) {
             skipped += 1;
             continue;
         }
-        let labeled = labelFromExisting(row);
-        let meta = {mime: row.mime, size: row.size, width: row.width, height: row.height};
         const seeUrl = pickDurableImageUrl(row.imgUrl);
-        if (llmBudget > 0 && seeUrl && (!labeled || descriptionNeedsRefresh(row.description))) {
-            const seen = await inspectEmojiFromImage(env, seeUrl);
-            if (seen.labeled) labeled = seen.labeled;
-            if (seen.meta) meta = seen.meta;
-            llmBudget -= 1;
-        }
-        if (!labeled) {
+        if (!seeUrl) {
             skipped += 1;
             continue;
         }
-        names.push(await writeRelabel(db, row, labeled, meta));
+        looks += 1;
+        const nextName = await relabelFromImage(env, db, row);
+        if (!nextName) {
+            skipped += 1;
+            continue;
+        }
+        names.push(nextName);
         updated += 1;
     }
 
@@ -248,17 +242,42 @@ export async function emojiRelabelOne(
     if (!row && name) row = await getEmojiByName(db, name);
     if (!row) return {message: '没找着这张'};
 
-    let labeled = labelFromExisting(row);
-    let meta = {mime: row.mime, size: row.size, width: row.width, height: row.height};
-    const seeUrl = pickDurableImageUrl(row.imgUrl);
-    if (seeUrl) {
-        const seen = await inspectEmojiFromImage(env, seeUrl);
-        if (seen.labeled) labeled = seen.labeled;
-        if (seen.meta) meta = seen.meta;
-    }
-    if (!labeled) return {message: '这张没标上'};
-    const nextName = await writeRelabel(db, row, labeled, meta);
+    const nextName = await relabelFromImage(env, db, row);
+    if (!nextName) return {message: '这张没标上'};
     return {message: nextName === row.name ? `还是${nextName}` : `好，改成${nextName}了`};
+}
+
+/** `#表情重标 摊手%`：这个开头的重新看图，一次 5 张。 */
+export async function emojiRelabelPrefix(
+    env: Env,
+    prefix: string,
+): Promise<{message: string}> {
+    if (!env.XBOT_DB) return {message: '库还没接上'};
+    const key = emojiPrefixKey(prefix);
+    if (!key) return {message: '名字写在 % 前面，比如 #表情重标 摊手%'};
+    const db = env.XBOT_DB;
+    const rows = await listEmojisByPrefix(db, key);
+    if (!rows.length) return {message: `没有${key}打头的`};
+
+    const names: string[] = [];
+    let looks = 0;
+    for (const row of rows) {
+        if (looks >= RELABEL_LOOKS) break;
+        const seeUrl = pickDurableImageUrl(row.imgUrl);
+        if (!seeUrl) continue;
+        looks += 1;
+        const nextName = await relabelFromImage(env, db, row);
+        if (!nextName) continue;
+        names.push(nextName);
+    }
+
+    const remaining = (await listEmojisByPrefix(db, key)).length;
+    if (names.length) {
+        const shown = names.slice(0, 8).join('、');
+        const extra = remaining ? `，还剩 ${remaining} 个` : '';
+        return {message: `好，标了 ${names.length} 个：${shown}${extra}`};
+    }
+    return {message: remaining ? `这批没标上，还剩 ${remaining} 个` : '这批没标上'};
 }
 
 export async function emojiSave(
@@ -340,6 +359,7 @@ export async function emojiUpdate(
         mime?: string;
         imgUrl?: string;
         md5Value?: string;
+        rejectNameClash?: boolean;
     },
 ): Promise<EmojiPublicItem> {
     const db = requireDb(env);
@@ -371,12 +391,18 @@ export async function emojiUpdate(
 
     let nextName = existing.name;
     if (options.newName?.trim()) {
-        nextName = await claimUniqueEmojiName(
-            db,
-            options.newName,
-            existing.md5 ?? String(existing.id),
-            existing.name,
-        );
+        if (options.rejectNameClash) {
+            const held = await holdEmojiName(db, options.newName, existing.name);
+            if (!held) throw new Error('这个名字有了');
+            nextName = held;
+        } else {
+            nextName = await claimUniqueEmojiName(
+                db,
+                options.newName,
+                existing.md5 ?? String(existing.id),
+                existing.name,
+            );
+        }
     }
 
     let nextImgUrl = pickDurableImageUrl(existing.imgUrl);

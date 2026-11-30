@@ -12,6 +12,7 @@ import {
 import {extractEmojiBracketCommand} from '../../src/core/emoji-stash/brackets.ts';
 import {normalizeEmojiStashCategory, resolveEmojiStashCategoryToken} from '../../src/core/emoji-stash/categories.ts';
 import {
+    emojiPrefixKey,
     fallbackEmojiName,
     isPlaceholderEmojiName,
     nameFromEmojiLabel,
@@ -21,6 +22,7 @@ import {
 } from '../../src/core/emoji-stash/names.ts';
 import {describeEmoji, translateTags} from '../../src/core/emoji-stash/tag-zh.ts';
 import {readImageMeta} from '../../src/core/emoji-stash/image-meta.ts';
+import {parseEmojiRevise} from '../../src/core/emoji-stash/revise.ts';
 import {isDurableImageUrl, isEphemeralImageUrl} from '../../src/core/emoji-stash/urls.ts';
 
 assert.equal(normalizeEmojiStashCategory('REACT'), 'react');
@@ -39,6 +41,17 @@ assert.equal(isPlaceholderEmojiName('表情'), true);
 assert.equal(isPlaceholderEmojiName('表情_77'), true);
 assert.equal(isPlaceholderEmojiName('表情_mx2znq2b'), true);
 assert.equal(isPlaceholderEmojiName('表情包'), false);
+assert.equal(isPlaceholderEmojiName('一片空白'), true);
+assert.equal(isPlaceholderEmojiName('看不清'), true);
+assert.equal(isPlaceholderEmojiName('纯白猫'), false);
+assert.deepEqual(parseEmojiRevise('摊手 名字=猫无奈 说明=无奈地摊手 标签=猫|无奈|摊手 分类=搞笑'), {
+    ok: true,
+    patch: {name: '摊手', newName: '猫无奈', description: '无奈地摊手', tags: ['猫', '无奈', '摊手'], category: 'funny'},
+});
+assert.equal(parseEmojiRevise('摊手 分类=没有').ok, false);
+assert.equal(parseEmojiRevise('摊手 状态=禁用').ok, false);
+assert.equal(emojiPrefixKey('摊手_'), '摊手_');
+assert.equal(emojiPrefixKey('  摊 手  '), '摊手');
 assert.equal(isPlaceholderEmojiName('摊手猫'), false);
 assert.equal(normalizeEmojiStashCategory('没有'), 'misc');
 assert.equal(resolveEmojiStashCategoryToken('搞笑'), 'funny');

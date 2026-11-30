@@ -31,7 +31,7 @@ import {
     type MatchedRoute,
     type RouteServer,
 } from './catalog.js';
-import {emojiGet, emojiRelabelOne, emojiRelabelPlaceholders, emojiSave, emojiSearch, emojiUpdate} from '../../../core/emoji-stash/index.js';
+import {emojiGet, emojiRelabelOne, emojiRelabelPlaceholders, emojiRelabelPrefix, emojiSave, emojiSearch, emojiUpdate} from '../../../core/emoji-stash/index.js';
 import {formatPeerList, peerBan, peerMatch, peerSave, peerSearch} from '../../../core/peer-roster/index.js';
 import {runLlmConfig} from '../../../core/llm/index.js';
 import {buildMemberCard} from '../../../core/member-card/index.js';
@@ -194,25 +194,37 @@ async function callLocalTool(env: Env, name: string, args: Record<string, unknow
         return asLocalResult({reply: card.reply});
     }
     if (name === 'emoji_relabel') {
+        const prefix = typeof args.prefix === 'string' ? args.prefix : '';
+        if (prefix) return asLocalResult(await emojiRelabelPrefix(env, prefix));
         const md5 = typeof args.md5 === 'string' ? args.md5 : '';
         const emojiName = typeof args.name === 'string' ? args.name : '';
         if (md5 || emojiName) return asLocalResult(await emojiRelabelOne(env, {md5, name: emojiName}));
-        return asLocalResult(await emojiRelabelPlaceholders(env, {limit: 20, llmLimit: 5}));
+        return asLocalResult(await emojiRelabelPlaceholders(env, {limit: 5}));
     }
     if (name === 'emoji_update') {
-        return asLocalResult(await emojiUpdate(env, {
-            md5: typeof args.md5 === 'string' ? args.md5 : undefined,
-            name: typeof args.name === 'string' ? args.name : undefined,
-            id: typeof args.id === 'number' ? args.id : undefined,
-            newName: typeof args.newName === 'string' ? args.newName : undefined,
-            description: typeof args.description === 'string' ? args.description : undefined,
-            tags: Array.isArray(args.tags) ? args.tags.map((tag) => String(tag)) : undefined,
-            category: typeof args.category === 'string' ? args.category : undefined,
-            status: typeof args.status === 'string' ? args.status : undefined,
-            mime: typeof args.mime === 'string' ? args.mime : undefined,
-            imgUrl: typeof args.imgUrl === 'string' ? args.imgUrl : undefined,
-            md5Value: typeof args.md5Value === 'string' ? args.md5Value : undefined,
-        }));
+        try {
+            const item = await emojiUpdate(env, {
+                md5: typeof args.md5 === 'string' ? args.md5 : undefined,
+                name: typeof args.name === 'string' ? args.name : undefined,
+                id: typeof args.id === 'number' ? args.id : undefined,
+                newName: typeof args.newName === 'string' ? args.newName : undefined,
+                description: typeof args.description === 'string' ? args.description : undefined,
+                tags: Array.isArray(args.tags) ? args.tags.map((tag) => String(tag)) : undefined,
+                category: typeof args.category === 'string' ? args.category : undefined,
+                status: typeof args.status === 'string' ? args.status : undefined,
+                mime: typeof args.mime === 'string' ? args.mime : undefined,
+                imgUrl: typeof args.imgUrl === 'string' ? args.imgUrl : undefined,
+                md5Value: typeof args.md5Value === 'string' ? args.md5Value : undefined,
+                rejectNameClash: args.rejectNameClash === true,
+            });
+            const renamed = typeof args.newName === 'string' && item.name !== args.name;
+            return asLocalResult({message: renamed ? `好，改成${item.name}了` : '好，改了'});
+        } catch (error) {
+            const text = error instanceof Error ? error.message : '';
+            if (text === '这个名字有了') return asLocalResult({message: text});
+            if (text === '未找到要修改的条目') return asLocalResult({message: '没找着这张'});
+            throw error;
+        }
     }
     throw new Error(`local tool missing: ${name}`);
 }

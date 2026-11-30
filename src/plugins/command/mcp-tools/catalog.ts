@@ -20,6 +20,7 @@ import {resolveBotId, resolveOwnerId} from '../../../core/bot.js';
 import type {IncomingMessage} from '../../../core/message.js';
 import type {HandlerResponse} from '../../../core/reply.js';
 import type {Env} from '../../../types/env.js';
+import {parseEmojiRevise} from '../../../core/emoji-stash/revise.js';
 import {matchXuanxueCommand, xuanxueText} from './keywords.js';
 import type {McpToolResult} from '../../../mcp/client.js';
 import {nekoGate, syncNekoOwnerFromResult} from './neko-gate.js';
@@ -641,8 +642,8 @@ export const MENUS: Record<string, string[]> = {
         '#表情取用 名字 或 md5',
         '#表情列表',
         '#表情收藏 [引用图] [说明]',
-        '#表情修改 名字 新说明',
-        '#表情重标 [引用图] 或 名字',
+        '#表情修改 现名 [名字=新名] [说明=说明] [标签=标签|标签] [分类=分类]',
+        '#表情重标 [引用图] 或 名字 或 名字%',
         '#表情禁用 [引用图] 或 名字 或 md5',
         '#表情已禁',
         '#表情恢复 名字 或 md5',
@@ -767,11 +768,16 @@ export const VERBS: VerbRoute[] = [
     }, map: 'emoji'},
     {verbs: ['表情收藏'], server: 'local', tool: 'emoji_save', ownerOnly: true, fail: '没存上', args: emojiSaveArgs, map: 'emoji'},
     {verbs: ['表情修改'], server: 'local', tool: 'emoji_update', ownerOnly: true, fail: '没改成', args: (ctx) => {
-        const parts = ctx.tail.split(/\s+/u).filter(Boolean);
-        if (parts.length < 2) return need('名字和新说明写后面，比如 #表情修改 摊手 无奈');
-        return ok({name: parts[0], description: parts.slice(1).join(' ')});
+        const parsed = parseEmojiRevise(ctx.tail);
+        if (!parsed.ok) return need(parsed.hint);
+        return ok({...parsed.patch, rejectNameClash: true});
     }, map: 'json'},
     {verbs: ['表情重标'], server: 'local', tool: 'emoji_relabel', ownerOnly: true, fail: '没标成', args: (ctx) => {
+        const tail = ctx.tail.trim();
+        if (tail.endsWith('%')) {
+            const name = tail.slice(0, -1).trim();
+            return name ? ok({prefix: name}) : need('名字写在 % 前面，比如 #表情重标 摊手%');
+        }
         const md5 = mediaMd5(ctx.message, ctx.tail);
         if (md5) return ok({md5});
         const name = ctx.tail.trim();

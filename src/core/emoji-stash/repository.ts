@@ -1,5 +1,5 @@
 import {normalizeEmojiStashCategory, type EmojiStashCategory} from './categories.js';
-import {emojiNameBase, isPlaceholderEmojiName, timestampEmojiName} from './names.js';
+import {BLANK_EMOJI_BASES, emojiNameBase, isPlaceholderEmojiName, timestampEmojiName} from './names.js';
 import {EMOJI_STATUSES, type EmojiRecord, type EmojiStatus} from './types.js';
 
 interface EmojiRow {
@@ -109,6 +109,19 @@ async function emojiNameTaken(db: D1Database, name: string): Promise<boolean> {
     return row != null;
 }
 
+/** 主人点名要这个名字。别人占用了就返回 null，不加时间戳。 */
+export async function holdEmojiName(
+    db: D1Database,
+    desiredName: string,
+    exceptName?: string,
+): Promise<string | null> {
+    await ensureEmojiSchema(db);
+    const base = emojiNameBase(desiredName, exceptName || desiredName).toLowerCase();
+    const except = exceptName?.trim().toLowerCase() || '';
+    if (!base || base === except || !(await emojiNameTaken(db, base))) return base || null;
+    return null;
+}
+
 /** 底座空着就用底座（正在改的那条不算占用）。占用了直接加时间戳，只查一次。 */
 export async function claimUniqueEmojiName(
     db: D1Database,
@@ -124,16 +137,18 @@ export async function claimUniqueEmojiName(
 }
 
 async function placeholderNames(db: D1Database): Promise<string[]> {
-    const queries = [
-        "SELECT name FROM emoji_stash WHERE name = '表情'",
-        "SELECT name FROM emoji_stash WHERE name LIKE '表情\\_%' ESCAPE '\\'",
-        "SELECT name FROM emoji_stash WHERE name LIKE 'emoji\\_%' ESCAPE '\\'",
-        "SELECT name FROM emoji_stash WHERE name >= 'e' AND name < 'f' AND length(name) = 33",
-    ];
     const names: string[] = [];
-    for (const sql of queries) {
-        const rows = await db.prepare(sql).all<{name: string}>();
+    const take = async (sql: string, ...binds: string[]): Promise<void> => {
+        const rows = await db.prepare(sql).bind(...binds).all<{name: string}>();
         for (const row of rows.results ?? []) names.push(row.name);
+    };
+    await take('SELECT name FROM emoji_stash WHERE name = ?', '表情');
+    await take("SELECT name FROM emoji_stash WHERE name LIKE ? ESCAPE '\\'", '表情\\_%');
+    await take("SELECT name FROM emoji_stash WHERE name LIKE ? ESCAPE '\\'", 'emoji\\_%');
+    await take("SELECT name FROM emoji_stash WHERE name >= 'e' AND name < 'f' AND length(name) = 33");
+    for (const base of BLANK_EMOJI_BASES) {
+        await take('SELECT name FROM emoji_stash WHERE name = ?', base);
+        await take("SELECT name FROM emoji_stash WHERE name LIKE ? ESCAPE '\\'", `${base}\\_%`);
     }
     return names.filter((name) => isPlaceholderEmojiName(name));
 }
@@ -146,6 +161,26 @@ export async function listPlaceholderEmojis(db: D1Database, limit: number): Prom
     for (const name of names) {
         const row = await getEmojiByName(db, name);
         if (row) items.push(row);
+    }
+    return items;
+}
+
+function likeLiteral(value: string): string {
+    return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/** 名字以这个开头的，含它本身。`摊手%` 能匹配摊手、摊手猫、摊手_77。走名字索引。 */
+export async function listEmojisByPrefix(db: D1Database, prefix: string): Promise<EmojiRecord[]> {
+    await ensureEmojiSchema(db);
+    const key = prefix.trim().toLowerCase();
+    if (!key) return [];
+    const matched = await db.prepare("SELECT name FROM emoji_stash WHERE name LIKE ? ESCAPE '\\' ORDER BY name")
+        .bind(`${likeLiteral(key)}%`)
+        .all<{name: string}>();
+    const items: EmojiRecord[] = [];
+    for (const name of (matched.results ?? []).map((row) => row.name)) {
+        const row = await getEmojiByName(db, name);
+        if (row?.name.startsWith(key)) items.push(row);
     }
     return items;
 }

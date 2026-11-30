@@ -9,6 +9,7 @@ export {
     emojiPickRandom,
     emojiRelabelOne,
     emojiRelabelPlaceholders,
+    emojiRelabelPrefix,
     emojiRestore,
     emojiSave,
     emojiSearch,

@@ -6,7 +6,9 @@ import {
     isEmojiStashCategory,
     type EmojiStashCategory,
 } from './categories.js';
+import {gifContentFramePng} from './gif-frame.js';
 import {readImageMeta, type ImageMeta} from './image-meta.js';
+import {isBlankCaption} from './names.js';
 
 export interface EmojiLabel {
     name: string;
@@ -37,6 +39,7 @@ export function normalizeLabel(raw: Record<string, unknown>): EmojiLabel | null 
     const category = isEmojiStashCategory(categoryRaw) ? categoryRaw : 'misc';
     if (!description || !/[\u4e00-\u9fff]/u.test(description) || tags.length < 2) return null;
     const name = normalizeChineseName(raw.name) || description.slice(0, 8) || tags.slice(0, 2).join('');
+    if (isBlankCaption(name) || isBlankCaption(description)) return null;
     return {name, description, tags, category};
 }
 
@@ -49,16 +52,34 @@ function needsPublicCopy(url: string): boolean {
     }
 }
 
+function uploadName(mime: string): string {
+    if (mime.includes('png')) return 'emoji.png';
+    if (mime.includes('webp')) return 'emoji.webp';
+    if (mime.includes('gif') || mime.includes('octet-stream')) return 'emoji.gif';
+    return 'emoji.jpg';
+}
+
 export async function prepareEmojiImage(imageUrl: string): Promise<{url: string; meta: ImageMeta}> {
     const response = await fetch(imageUrl);
     if (!response.ok) throw new Error(`图没拉下来 ${response.status}`);
-    const mime = response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/gif';
+    const headerMime = response.headers.get('content-type')?.split(';')[0]?.trim() || '';
     const buffer = await response.arrayBuffer();
-    const meta = readImageMeta(buffer, mime);
+    const meta = readImageMeta(buffer, headerMime || undefined);
+    const mime = meta.mime || headerMime || 'image/gif';
+    if (mime === 'image/gif') {
+        const still = await gifContentFramePng(new Uint8Array(buffer));
+        if (still) {
+            const uploaded = await FileUploader.upload(still, {
+                fileName: 'emoji-frame.png',
+                contentType: 'image/png',
+            });
+            if (uploaded) return {url: uploaded, meta};
+        }
+    }
     if (!needsPublicCopy(imageUrl)) return {url: imageUrl, meta};
     const uploaded = await FileUploader.upload(buffer, {
-        fileName: mime.includes('gif') ? 'emoji.gif' : 'emoji.jpg',
-        contentType: mime.includes('octet-stream') ? 'image/gif' : mime,
+        fileName: uploadName(mime),
+        contentType: mime === 'application/octet-stream' ? 'image/gif' : mime,
     });
     if (!uploaded) throw new Error('图没转出去');
     return {url: uploaded, meta};

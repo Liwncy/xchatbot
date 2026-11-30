@@ -8,6 +8,7 @@ export const LLM_PROMPTS = {
         'name：2 到 8 个字，像搜表情时会喊的名字，不要英文，不要拼音，不要编号。',
         'description：一句说清谁、在干嘛、什么情绪，三十个字封顶，不要流水账，不要句号堆砌。',
         'tags：2 到 5 个短中文词，好记，能搜到这张图。',
+        '给你的是一帧静图。看清角色和动作再写。画面是空的、透明的、只有白底，name 写「看不清」，不要编一个表情。',
         `category 只能是：${EMOJI_STASH_CATEGORIES.join(' / ')}`,
     ].join('\n'),
     groupJoin: [

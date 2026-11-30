@@ -35,12 +35,33 @@ export function fallbackEmojiName(seed: string): string {
     return slug.startsWith('emoji_') ? slug : `emoji_${slug.slice(0, 12)}`;
 }
 
-/** 还没起上具体名字的，可以重标。中文占位是「表情」或「表情_」加数字、时间戳。 */
+/** 看图没看清时会落下的名字，下次重标还要再看。 */
+export const BLANK_EMOJI_BASES = ['一片空白', '空白', '纯白', '白屏', '空图', '全白', '看不清'] as const;
+
+const SUBJECT = /人|猫|狗|熊|兔|鸟|鸭|手|脸|头|眼|嘴|字|笑|哭|怒|呆|晕|汗/u;
+
+/** 描述几乎只在说「什么都没有」。带了角色就不算。 */
+export function isBlankCaption(text: string): boolean {
+    const value = text.replace(/\s+/gu, '');
+    if (!value || SUBJECT.test(value)) return false;
+    return /空白|纯白|白屏|空图|什么都没有|没有画面|全白|一片白|看不清/u.test(value);
+}
+
+function isBlankEmojiName(name: string): boolean {
+    return BLANK_EMOJI_BASES.some((base) => {
+        if (name === base) return true;
+        const prefix = `${base}_`;
+        return name.startsWith(prefix) && /^[0-9a-z]+$/u.test(name.slice(prefix.length));
+    });
+}
+
+/** 还没起上具体名字的，可以重标。中文占位是「表情」，或看图看成了空白。 */
 export function isPlaceholderEmojiName(name: string): boolean {
     const normalized = name.trim().toLowerCase();
     return /^e[0-9a-f]{32}$/u.test(normalized)
         || /^emoji_[a-f0-9_]+$/u.test(normalized)
-        || /^表情(?:_[0-9a-z]+)?$/u.test(normalized);
+        || /^表情(?:_[0-9a-z]+)?$/u.test(normalized)
+        || isBlankEmojiName(normalized);
 }
 
 export function desiredEmojiName(
@@ -58,6 +79,11 @@ export function nameFromEmojiLabel(
     seed: string,
 ): string {
     return resolveUniqueEmojiName(desiredEmojiName(labeled), existingNames, seed);
+}
+
+/** `#表情重标 摊手%` 里的「摊手」。去掉空白，和库里的小写名字对齐。 */
+export function emojiPrefixKey(raw: string): string {
+    return raw.trim().replace(/\s+/gu, '').toLowerCase();
 }
 
 export function emojiNameBase(desiredName: string, seed: string): string {
