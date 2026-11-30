@@ -673,6 +673,7 @@ export const MENUS: Record<string, string[]> = {
 
 /** 单独的能力：一个指令一件事，没有同类前缀。 */
 export const SINGLES: Array<{verb: string; what: string}> = [
+    {verb: '梗词查询', what: '梗名'},
     {verb: '车票查询', what: '出发 到达 [日期] [车型] [页码]'},
     {verb: '人机验证', what: '[点名]，不给就是自己'},
     {verb: '验证结果', what: '查刚才那次'},
@@ -745,6 +746,7 @@ export const VERBS: VerbRoute[] = [
     {verbs: ['诗词搜索'], tool: 'poetry_search', fail: '没找着诗', args: promptArg('q', '诗题、诗句或作者写后面，也可以先引用那条再发 #诗词搜索'), map: 'poem'},
     // 车票
     {verbs: ['车票查询'], tool: 'train_ticket_query', fail: '票没查成', args: ticketArgs, map: 'ticket'},
+    {verbs: ['梗词查询'], tool: 'geng_lookup', fail: '没查着，再试下', args: promptArg('query', '梗名写后面，比如 #梗词查询 去码头整点薯条'), map: 'reply'},
     // 赛事
     {verbs: ['赛事联赛'], tool: 'match_leagues', fail: '联赛没查到', onResult: rememberMatchBoard, args: matchLeagueArgs, map: 'report'},
     {verbs: ['赛事赛程'], tool: 'match_league_schedule', fail: '赛程没查到', gate: matchHubGate, onResult: rememberMatchBoard, args: matchScheduleArgs, map: 'report'},
