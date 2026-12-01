@@ -3,6 +3,8 @@ import type {AgentMailbox} from '../core/agent-mailbox.js';
 /** Cloudflare Workers 环境绑定。第一刀只保留核、Golem 和 MCP 需要的项。 */
 export interface Env {
     XBOT_KV: KVNamespace;
+    /** 跟 cf-worker 的 LWC_KV 是同一个库。近期梗在 `geng:recent`，没绑就当没有这份。 */
+    LWC_KV?: KVNamespace;
     XBOT_DB: D1Database;
     /** agent 入站邮箱（Durable Object）。没绑时 `transport = ws` 自动回退 HTTP。 */
     AGENT_MAILBOX?: DurableObjectNamespace<AgentMailbox>;

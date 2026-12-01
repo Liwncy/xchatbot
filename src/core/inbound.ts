@@ -4,6 +4,7 @@ import {getRecentChatMessages} from './chat-log/index.js';
 import {resolveChatSession} from './chat-log/session.js';
 import type {ChatMessageRecord} from './chat-log/types.js';
 import type {IncomingMessage, MentionRef, QuoteRef} from './message.js';
+import {gengJoinBlock} from './geng/join.js';
 import {currentPersona, wrapUserContent, type Persona} from './persona/index.js';
 
 /** 任何大脑入站前共用：身份前缀、近窗上下文、人格垫。 */
@@ -293,5 +294,11 @@ export async function buildInboundContent(
     } catch {
         assembled = prependRecentContext(current, []);
     }
-    return wrapUserContent(assembled, character);
+    const joined = wrapUserContent(assembled, character);
+    try {
+        const hint = await gengJoinBlock(env, message);
+        return hint ? `${joined}\n\n${hint}` : joined;
+    } catch {
+        return joined;
+    }
 }

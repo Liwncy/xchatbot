@@ -46,6 +46,11 @@ head_sampling_rate = 1
 binding = "XBOT_KV"
 id = "b9e4e9631e9849efb433441111db831f"
 
+# 跟 cf-worker 的 LWC_KV 同一个库。同步把最近的梗写在 geng:recent。
+[[kv_namespaces]]
+binding = "LWC_KV"
+id = "3ea5f9c2de724a25b05f1d270aa5657b"
+
 [[d1_databases]]
 binding = "XBOT_DB"
 database_name = "xbotdata"
