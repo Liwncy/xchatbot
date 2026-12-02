@@ -1,5 +1,6 @@
 import type {PluginContext} from '../../../core/context.js';
 import type {IncomingMessage} from '../../../core/message.js';
+import {expandTextWechatArticles} from '../../../core/message-distribution/expand-text.js';
 import {claimDistributionDelivery} from '../../../core/message-distribution/repository.js';
 import {buildDistributionRepliesWithPolicy} from '../../../core/message-distribution/transform.js';
 import type {DistributionContentPolicy, DistributionTarget} from '../../../core/message-distribution/types.js';
@@ -29,9 +30,11 @@ async function preparePayloads(
 ): Promise<IncomingMessage[]> {
     return Promise.all(messages.map(async (message) => {
         const sourceAdapter = resolveAdapter(ctx, message.platform);
-        return await sourceAdapter?.prepareForDistribution?.(message, ctx.env, {
+        const prepared = await sourceAdapter?.prepareForDistribution?.(message, ctx.env, {
             expandArticle: rebuildsArticle(policy),
         }) ?? message;
+        if (!rebuildsArticle(policy) || policy.mode === 'ai') return prepared;
+        return expandTextWechatArticles(prepared);
     }));
 }
 

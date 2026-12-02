@@ -1,4 +1,4 @@
-import type {ArticleContentItem, ArticleTextItem} from '../../core/message.js';
+import type {ArticleContentItem, ArticleTextItem} from '../message.js';
 
 const BLOCK_TAGS = new Set([
     'address', 'article', 'blockquote', 'div', 'figcaption', 'h1', 'h2', 'h3',
@@ -11,6 +11,8 @@ const MAX_TEXT_ITEM_CHARS = 4_000;
 
 export interface WechatArticlePage {
     contentItems: ArticleContentItem[];
+    title?: string;
+    desc?: string;
     authorName?: string;
     authorAvatarUrl?: string;
 }
@@ -72,6 +74,38 @@ function jsVariable(html: string, names: string[]): string | undefined {
         if (value) return value;
     }
     return undefined;
+}
+
+function metaContent(html: string, key: string): string | undefined {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    const patterns = [
+        new RegExp(
+            `<meta\\b[^>]*\\b(?:property|name)\\s*=\\s*(?:"${escaped}"|'${escaped}'|${escaped}\\b)[^>]*>`,
+            'giu',
+        ),
+        new RegExp(
+            `<meta\\b[^>]*\\bcontent\\s*=\\s*(?:"[^"]*"|'[^']*')[^>]*\\b(?:property|name)\\s*=\\s*(?:"${escaped}"|'${escaped}'|${escaped}\\b)[^>]*>`,
+            'giu',
+        ),
+    ];
+    for (const pattern of patterns) {
+        for (const match of html.matchAll(pattern)) {
+            const content = attributesOf(match[0]).content?.replace(/\s+/gu, ' ').trim();
+            if (content) return content;
+        }
+    }
+    return undefined;
+}
+
+function articleHeading(html: string): Pick<WechatArticlePage, 'title' | 'desc'> {
+    const title = elementTextById(html, 'activity-name')
+        ?? jsVariable(html, ['msg_title'])
+        ?? metaContent(html, 'og:title');
+    const desc = jsVariable(html, ['msg_desc']) ?? metaContent(html, 'og:description');
+    return {
+        ...(title ? {title} : {}),
+        ...(desc ? {desc} : {}),
+    };
 }
 
 function articleAuthor(html: string, articleUrl: string): Pick<WechatArticlePage, 'authorName' | 'authorAvatarUrl'> {
@@ -265,6 +299,7 @@ export function parseWechatArticleContent(html: string, articleUrl: string): Art
 export function parseWechatArticlePage(html: string, articleUrl: string): WechatArticlePage {
     return {
         contentItems: parseWechatArticleContent(html, articleUrl),
+        ...articleHeading(html),
         ...articleAuthor(html, articleUrl),
     };
 }

@@ -13,7 +13,7 @@ import type {Env} from '../../types/env.js';
 import {FileUploader} from '../../utils/file-uploader.js';
 import {logger} from '../../utils/logger.js';
 import {GolemApi} from './api.js';
-import {fetchWechatArticlePage} from './article-content.js';
+import {fetchWechatArticlePage} from '../../core/wechat-article/article-content.js';
 import {parseWechatAppMessage} from './parse-appmsg.js';
 import type {PrepareDistributionOptions} from '../types.js';
 

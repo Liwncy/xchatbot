@@ -231,6 +231,10 @@ function rebuild(message: IncomingMessage, policy: DistributionContentPolicy): R
     return textVersion(message, policy);
 }
 
+function hasArticleBody(message: IncomingMessage): boolean {
+    return (message.app?.articles ?? []).some((article) => (article.contentItems?.length ?? 0) > 0);
+}
+
 function fallback(message: IncomingMessage, policy: DistributionContentPolicy): ReplyMessage[] {
     if (policy.fallback === 'skip') return [];
     if (policy.fallback === 'text') return textVersion(message, {...policy, output: 'text'});
@@ -283,7 +287,7 @@ export async function buildDistributionRepliesWithPolicy(
     if (policy.mode === 'ai') return aiTransform(env, message, policy);
     if (policy.mode === 'rebuild') return rebuild(message, policy);
 
-    if (message.type === 'text') {
+    if (message.type === 'text' && !hasArticleBody(message)) {
         return policy.output === 'note'
             ? textNote(message, {...policy, includeOriginalUrl: false})
             : textVersion(message, {...policy, includeOriginalUrl: false});

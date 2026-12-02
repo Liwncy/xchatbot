@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
-import {parseWechatArticleContent, parseWechatArticlePage} from '../../src/adapter/golem/article-content.ts';
+import {expandTextWechatArticles, wechatArticleUrls} from '../../src/core/message-distribution/expand-text.ts';
+import {parseWechatArticleContent, parseWechatArticlePage} from '../../src/core/wechat-article/article-content.ts';
 import {parseWechatAppMessage} from '../../src/adapter/golem/parse-appmsg.ts';
 import {toGolemOutboundReplies} from '../../src/adapter/golem/outbound.ts';
 import type {PluginContext} from '../../src/core/context.ts';
@@ -150,6 +151,20 @@ var round_head_img = "https:\\/\\/wx.qlogo.cn\\/mmhead\\/author\\/0";
     authorName: '文章作者',
     authorAvatarUrl: 'https://wx.qlogo.cn/mmhead/author/0',
 });
+assert.deepEqual(parseWechatArticlePage(`
+<h1 id="activity-name">抓到的标题</h1>
+<meta property="og:description" content="文章摘要" />
+<div id="js_content"><p>正文</p></div>`, 'https://mp.weixin.qq.com/s/test'), {
+    contentItems: [{type: 'text', content: '正文'}],
+    title: '抓到的标题',
+    desc: '文章摘要',
+});
+
+assert.deepEqual(wechatArticleUrls('看看 https://mp.weixin.qq.com/s/abc。 还有 http://mp.weixin.qq.com/s?__biz=test&idx=1)'), [
+    'https://mp.weixin.qq.com/s/abc',
+    'https://mp.weixin.qq.com/s?__biz=test&idx=1',
+]);
+assert.deepEqual(wechatArticleUrls('https://example.com/post'), []);
 
 const message: IncomingMessage = {
     platform: 'golem',
@@ -276,6 +291,48 @@ async function main(): Promise<void> {
         assert.deepEqual(note[0].items[0], {content: '一篇文章'});
         assert.equal(note[0].items[1]?.type === 'image' || note[0].items[2]?.type === 'image', true);
     }
+
+    const textWithLink = await expandTextWechatArticles({
+        ...message,
+        type: 'text',
+        content: '推荐看看 https://mp.weixin.qq.com/s/abc',
+        app: undefined,
+        rawXml: undefined,
+    }, async () => ({
+        title: '抓到的标题',
+        desc: '文章摘要',
+        authorName: '某作者',
+        contentItems: [
+            {type: 'text', content: '第一段'},
+            {type: 'image', url: 'https://mmbiz.qpic.cn/a.jpg'},
+        ],
+    }));
+    assert.equal(textWithLink.app?.articles?.[0]?.title, '抓到的标题');
+    assert.equal(textWithLink.app?.articles?.[0]?.url, 'https://mp.weixin.qq.com/s/abc');
+    const textArticleNote = await buildDistributionReplies({} as Env, textWithLink, {
+        ...rule,
+        contentPolicy: {
+            ...DEFAULT_CONTENT_POLICY,
+            mode: 'auto',
+            output: 'note',
+            includeOriginalUrl: false,
+            includeSource: false,
+        },
+    });
+    assert.equal(textArticleNote[0]?.type, 'note');
+    if (textArticleNote[0]?.type === 'note') {
+        assert.equal(textArticleNote[0].title, '抓到的标题');
+        assert.equal(textArticleNote[0].author, '某作者');
+        assert.deepEqual(textArticleNote[0].items[0], {content: '抓到的标题'});
+        assert.equal(textArticleNote[0].items.some((item) => item.type === 'image'), true);
+    }
+    const missed = await expandTextWechatArticles({
+        ...message,
+        type: 'text',
+        content: 'https://mp.weixin.qq.com/s/missing',
+        app: undefined,
+    }, async () => ({contentItems: []}));
+    assert.equal(missed.app, undefined);
 
     for (const mode of ['auto', 'rebuild'] as const) {
         const textNote = await buildDistributionReplies({} as Env, {
