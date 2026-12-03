@@ -6,7 +6,7 @@
  * 2. 动词（#图像画图、#搜索网页…，四个字，更长的优先）
  * 3. 前缀玩法（#修仙*、#庄园*、#猫娘*）
  * 4. 关键词表（#八字测算…，词在 keywords.ts）
- * 5. 其余交给规则库；对不上再由 unknown 插件回「没听懂」
+ * 5. 其余交给规则库；对不上的，`#` 后 10 个字及以内解释，超过 10 个字不回
  *
  * 每条口令：verbs/prefix → 哪台 MCP → 工具名 → 怎么填参 → 哪种出口。
  * 不写 server 就打 `cf`（自家 cf-mcp-tools）。加别人的服务：
@@ -862,7 +862,7 @@ export const KEYWORDS: KeywordRoute[] = [
     },
 ];
 
-/** 其余 `#` 交给规则库。对不上由 unknown 插件回「没听懂」。 */
+/** 其余 `#` 交给规则库。对不上的，`#` 后 10 个字及以内解释，超过 10 个字不回。 */
 export const FALLBACK: FallbackRoute = {
     tool: 'rule_execute',
     fail: '这次没弄成，再试下',

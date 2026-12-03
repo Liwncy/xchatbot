@@ -5,7 +5,7 @@
  * 匹配 → 主人校验 → 填参 → 按 server 调 MCP → 收成 HandlerResponse。
  * 适配器再按通道发出去，这里不碰微信发送细节。
  *
- * 规则库对不上时 map 会返回 null，交给后面的 unknown 插件回「没听懂」。
+ * 规则库对不上时 map 会返回 null，交给后面的 unknown 插件：`#` 后 10 个字及以内解释，超过 10 个字不回。
  */
 import {callMcpTool, type McpToolResult} from '../../../mcp/client.js';
 import {mapMcpResult} from '../../../mcp/map-result.js';
