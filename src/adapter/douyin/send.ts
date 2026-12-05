@@ -4,6 +4,7 @@ import type {ReplyMessage} from '../../core/reply.js';
 import {recordOutboundChatMessage} from '../../core/chat-log/index.js';
 import {logger} from '../../utils/logger.js';
 import type {SendReceipt} from '../types.js';
+import {resolveDouyinChatId} from './chat.js';
 import {signBody} from './sign.js';
 
 type SendPayload =
@@ -19,7 +20,8 @@ function sidecarBase(env: Env): string {
 }
 
 function toPayload(reply: ReplyMessage, chatId: string): SendPayload | null {
-    const target = reply.to?.trim() || chatId;
+    const directed = reply.to?.trim() ?? '';
+    const target = directed.includes(':') ? directed : chatId;
     switch (reply.type) {
         case 'text': {
             const text = reply.content.trim();
@@ -90,10 +92,17 @@ export async function sendDouyinReplies(
         return [];
     }
 
+    const chatId = await resolveDouyinChatId(env, {
+        chatId: message.chatId,
+        messageId: message.messageId,
+        senderId: message.senderId,
+    });
+    const outbound = chatId === message.chatId ? message : {...message, chatId};
+
     const receipts: SendReceipt[] = [];
     let replyIndex = 0;
     for (const reply of replies) {
-        const payload = toPayload(reply, message.chatId);
+        const payload = toPayload(reply, outbound.chatId);
         if (!payload) continue;
         let receipt: SendReceipt;
         try {
@@ -107,7 +116,7 @@ export async function sendDouyinReplies(
             receipt = {ok: false};
         }
         receipts.push(receipt);
-        await recordOutboundChatMessage(env, message, reply, {
+        await recordOutboundChatMessage(env, outbound, reply, {
             causedByMessageId: message.messageId,
             replyIndex,
             replyStatus: receipt.ok ? 'sent' : 'failed',

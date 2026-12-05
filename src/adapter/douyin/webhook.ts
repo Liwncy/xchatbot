@@ -9,6 +9,7 @@ import {ensurePluginsRegistered} from '../../plugins/register.js';
 import {resolveBotId} from '../../core/bot.js';
 import {recordInboundChatMessage} from '../../core/chat-log/index.js';
 import {getAdapter} from '../index.js';
+import {rememberDouyinChat} from './chat.js';
 import {DOUYIN_PLATFORM, isFreshDouyinMessage, parseDouyinInbound, type DouyinInbound} from './parse.js';
 import {verifySignedBody} from './sign.js';
 
@@ -66,6 +67,13 @@ async function processDouyinInbound(
     const botId = resolveBotId(env, DOUYIN_PLATFORM);
     const fromBot = Boolean(botId && message.senderId.trim() === botId);
     if (fromBot && !/^[#＃]/u.test(message.content?.trim() ?? '')) return;
+
+    await rememberDouyinChat(env, {
+        messageId: message.messageId,
+        senderId: message.senderId,
+        chatId: message.chatId,
+        source: message.source,
+    });
 
     let replies: ReplyMessage[] = [];
     try {
