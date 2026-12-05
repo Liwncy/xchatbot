@@ -1,5 +1,6 @@
 import type {Env} from './types/env.js';
 import {runWithLogContext} from './core/app-log/context.js';
+import {handleDouyinWebhook} from './adapter/douyin/webhook.js';
 import {handleGolemWebhook} from './adapter/golem/webhook.js';
 import {handleWebAdapter} from './adapter/web/webhook.js';
 import {handleAdminDebug} from './debug/admin.js';
@@ -58,6 +59,10 @@ export async function handleFetch(
             || pathname === '/adapter/golem/webhook'
         ) {
             return handleGolemWebhook(request, env, ctx);
+        }
+
+        if (pathname === '/webhook/douyin') {
+            return handleDouyinWebhook(request, env, ctx);
         }
 
         if (pathname === '/adapter/web' || pathname.startsWith('/adapter/web/')) {

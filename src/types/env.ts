@@ -11,6 +11,14 @@ export interface Env {
 
     WECHAT_TOKEN?: string;
     WECHAT_API_BASE_URL?: string;
+    /** 抖音边车的 HTTPS 根，例如 `https://douyin.example`。Worker 会 POST `{根}/send`。 */
+    DOUYIN_API_BASE_URL?: string;
+    /** 和边车 DOUYIN_TOKEN 同一把。没配时 /webhook/douyin 直接拒绝。 */
+    DOUYIN_TOKEN?: string;
+    /** 抖音主人 uid。私聊和群里 #开机 只认这个号。 */
+    DOUYIN_OWNER_ID?: string;
+    /** 抖音机器人自己的 uid。用来跳过自己的消息。 */
+    DOUYIN_BOT_ID?: string;
     /** 全局对外名。所有适配器里都叫这个，默认小聪明儿。 */
     BOT_NAME?: string;
     /** 全局主人账号。未设时微信群回退 BOT_OWNER_WECHAT_ID。 */

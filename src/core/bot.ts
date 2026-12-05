@@ -10,6 +10,7 @@ export function resolveBotName(env: Env): string {
 /** 协议侧账号。微信走 BOT_WECHAT_ID，其它适配器以后各自加。 */
 export function resolveBotId(env: Env, platform: string): string {
     if (platform === 'golem') return env.BOT_WECHAT_ID?.trim() ?? '';
+    if (platform === 'douyin') return env.DOUYIN_BOT_ID?.trim() ?? '';
     return '';
 }
 
@@ -17,6 +18,7 @@ export function resolveOwnerId(env: Env, platform: string): string {
     if (platform === 'golem') {
         return env.BOT_OWNER_ID?.trim() || env.BOT_OWNER_WECHAT_ID?.trim() || '';
     }
+    if (platform === 'douyin') return env.DOUYIN_OWNER_ID?.trim() ?? '';
     return env.BOT_OWNER_ID?.trim() ?? '';
 }
 
