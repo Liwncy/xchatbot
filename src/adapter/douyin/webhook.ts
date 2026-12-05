@@ -6,7 +6,7 @@ import {runPipeline} from '../../core/pipeline.js';
 import {runWithLogContext} from '../../core/app-log/context.js';
 import {logger} from '../../utils/logger.js';
 import {ensurePluginsRegistered} from '../../plugins/register.js';
-import {resolveBotId, resolveOwnerId} from '../../core/bot.js';
+import {resolveBotId} from '../../core/bot.js';
 import {recordInboundChatMessage} from '../../core/chat-log/index.js';
 import {getAdapter} from '../index.js';
 import {DOUYIN_PLATFORM, isFreshDouyinMessage, parseDouyinInbound, type DouyinInbound} from './parse.js';
@@ -66,18 +66,6 @@ async function processDouyinInbound(
     const botId = resolveBotId(env, DOUYIN_PLATFORM);
     const fromBot = Boolean(botId && message.senderId.trim() === botId);
     if (fromBot && !/^[#＃]/u.test(message.content?.trim() ?? '')) return;
-
-    if (message.source === 'private') {
-        const ownerId = resolveOwnerId(env, DOUYIN_PLATFORM);
-        if (!ownerId || message.senderId.trim() !== ownerId) {
-            logger.info('入站已跳过', {
-                reason: 'dm-allowlist',
-                senderId: message.senderId,
-                messageId: message.messageId,
-            });
-            return;
-        }
-    }
 
     let replies: ReplyMessage[] = [];
     try {
