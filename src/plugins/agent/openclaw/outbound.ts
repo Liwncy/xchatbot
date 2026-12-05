@@ -98,6 +98,7 @@ function buildInboundStub(body: Record<string, unknown>): IncomingMessage {
     const platform = asString(body.platform);
     const from = asString(body.from || body.userId);
     const roomId = asString(body.roomId || body.groupId);
+    const conversationId = asString(body.conversationId);
     const source = parseSource(body.source, roomId);
     if (!platform) throw new Error('platform is required');
     if (!from) throw new Error('from is required');
@@ -107,7 +108,7 @@ function buildInboundStub(body: Record<string, unknown>): IncomingMessage {
         platform,
         type: 'text',
         source,
-        chatId: roomId || from,
+        chatId: roomId || conversationId || from,
         senderId: from,
         senderName: asString(body.senderName) || undefined,
         to: from,
