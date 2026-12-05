@@ -97,8 +97,9 @@ WECHAT_API_BASE_URL = "https://wxbot.lwcorspro.dpdns.org"
 # ── 抖音边车 ──────────────────────────────────────────────────────────────────
 DOUYIN_API_BASE_URL = "https://douyin.lwcorspro.dpdns.org"
 DOUYIN_BOT_ID = "1767612666086541"
+# 登录的就是个人号，主人就是这个号。
+DOUYIN_OWNER_ID = "1767612666086541"
 # DOUYIN_TOKEN（secret，和边车 .env 同一把）
-# DOUYIN_OWNER_ID（secret，主人的抖音 uid，不是上面这个机器人 uid）
 # SILK_CONVERT_URL = "https://api.chrelyonly.cn/convert"  # 默认已用这个；设 off 则只用本地 wasm
 
 # ── 小模型 ────────────────────────────────────────────────────────────────────

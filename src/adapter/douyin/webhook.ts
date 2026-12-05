@@ -64,7 +64,8 @@ async function processDouyinInbound(
 ): Promise<void> {
     const adapter = getAdapter(DOUYIN_PLATFORM);
     const botId = resolveBotId(env, DOUYIN_PLATFORM);
-    if (botId && message.senderId.trim() === botId) return;
+    const fromBot = Boolean(botId && message.senderId.trim() === botId);
+    if (fromBot && !/^[#＃]/u.test(message.content?.trim() ?? '')) return;
 
     if (message.source === 'private') {
         const ownerId = resolveOwnerId(env, DOUYIN_PLATFORM);
