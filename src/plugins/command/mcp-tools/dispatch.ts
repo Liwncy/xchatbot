@@ -37,7 +37,7 @@ import {runLlmConfig} from '../../../core/llm/index.js';
 import {buildMemberCard} from '../../../core/member-card/index.js';
 import {commandPoster} from './poster.js';
 
-type MapFn = (result: McpToolResult, ctx: CallCtx) => HandlerResponse;
+type MapFn = (result: McpToolResult, ctx: CallCtx, fallback: string) => HandlerResponse;
 
 // ── 匹配 ──────────────────────────────────────────────
 
@@ -601,6 +601,7 @@ const MAPPERS: Record<MapperName, MapFn> = {
     image,
     video,
     reply,
+    'plain-reply': (result, _ctx, fallback) => textReply((result.ok && str(asRecord(result.raw)?.reply)) || fallback),
     search,
     poem,
     ticket,
@@ -687,7 +688,7 @@ export async function dispatchMcpCommand(
         if ('onResult' in route && route.onResult) {
             await route.onResult(ctx, result).catch(() => undefined);
         }
-        const mapped = MAPPERS[route.map](result, ctx);
+        const mapped = MAPPERS[route.map](result, ctx, route.fail);
         if (matched.kind === 'prefix' && matched.route.helpRewrite) {
             const [from, to] = matched.route.helpRewrite;
             return rewriteHelpHash(mapped, from, to);

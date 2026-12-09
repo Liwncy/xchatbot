@@ -64,6 +64,7 @@ export type MapperName =
     | 'image'
     | 'video'
     | 'reply'
+    | 'plain-reply'
     | 'search'
     | 'poem'
     | 'ticket'
@@ -674,6 +675,7 @@ export const MENUS: Record<string, string[]> = {
 
 /** 单独的能力：一个指令一件事，没有同类前缀。 */
 export const SINGLES: Array<{verb: string; what: string}> = [
+    {verb: '灯神许愿', what: '愿望'},
     {verb: '梗词查询', what: '梗名'},
     {verb: '车票查询', what: '出发 到达 [日期] [车型] [页码]'},
     {verb: '人机验证', what: '[点名]，不给就是自己'},
@@ -745,6 +747,12 @@ export const VERBS: VerbRoute[] = [
         return text ? ok({char: [...text][0] ?? text}) : need('字写后面，也可以先引用那条再发 #诗词飞花');
     }, map: 'poem'},
     {verbs: ['诗词搜索'], tool: 'poetry_search', fail: '没找着诗', args: promptArg('q', '诗题、诗句或作者写后面，也可以先引用那条再发 #诗词搜索'), map: 'poem'},
+    {verbs: ['灯神许愿'], tool: 'wish_make', fail: '刚才走神了，再许一次？', args: (ctx) => {
+        const wish = argText(ctx);
+        if (!wish) return need('把愿望写在 #灯神许愿 后面');
+        if ([...wish].length > 80) return need('愿望短一点，最多写80个字');
+        return ok({wish});
+    }, map: 'plain-reply'},
     // 车票
     {verbs: ['车票查询'], tool: 'train_ticket_query', fail: '票没查成', args: ticketArgs, map: 'ticket'},
     {verbs: ['梗词查询'], tool: 'geng_lookup', fail: '没查着，再试下', args: promptArg('query', '梗名写后面，比如 #梗词查询 去码头整点薯条'), map: 'reply'},
