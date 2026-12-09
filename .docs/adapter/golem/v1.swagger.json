@@ -666,7 +666,7 @@
                 {
                   "properties": {
                     "data": {
-                      "$ref": "#/definitions/miniappv3.BizJsApiGetUserOpenIdResponse"
+                      "$ref": "#/definitions/miniappv3.BizJSAPIGetUserOpenIDResponse"
                     }
                   },
                   "type": "object"
@@ -1461,7 +1461,7 @@
       "post": {
         "summary": "CDN 上传聊天图片",
         "deprecated": false,
-        "description": "仅上传并返回 CDN 信息，内部使用当前账号作为协议上下文。url、file 至少提供一项，优先使用上传文件，否则从 URL 下载。支持 multipart、表单或 JSON 请求体；JSON 示例：{\"url\":\"https://example.com/image.jpg\"}。",
+        "description": "仅上传并返回 CDN 信息。purpose 默认 chat；record 将正文和缩略图各上传一次为类型 1，响应 data 可直接作为记录、笔记条目的 media。url、file 至少提供一项，优先使用文件。支持 multipart、表单或 JSON 请求体；JSON 示例：{\"url\":\"https://example.com/image.jpg\",\"purpose\":\"record\"}。",
         "tags": [
           "CDN"
         ],
@@ -1478,6 +1478,16 @@
             "format": "binary",
             "type": "string",
             "description": "图片文件，与 url 至少提供一项"
+          },
+          {
+            "name": "purpose",
+            "in": "formData",
+            "enum": [
+              "chat",
+              "record"
+            ],
+            "type": "string",
+            "description": "图片用途，默认 chat；记录或笔记使用 record"
           }
         ],
         "responses": {
@@ -1633,7 +1643,7 @@
       "post": {
         "summary": "CDN 上传聊天视频",
         "deprecated": false,
-        "description": "仅上传并返回 CDN 信息及视频尺寸、时长；未提供封面时自动提取。视频达到 25MiB 时自动使用 HTTP 分片与动态并发。支持 multipart、表单或 JSON 请求体；JSON 示例：{\"video_url\":\"https://example.com/video.mp4\"}。",
+        "description": "仅上传并返回 CDN 信息及视频尺寸、时长；未提供封面时自动提取。purpose 默认 chat；record 另行上传独立类型 1 封面，响应 data 可直接作为记录或笔记条目的 media。视频达到 25MiB 时自动使用 HTTP 分片与动态并发。支持 multipart、表单或 JSON 请求体；JSON 示例：{\"video_url\":\"https://example.com/video.mp4\",\"purpose\":\"record\"}。",
         "tags": [
           "CDN"
         ],
@@ -1663,6 +1673,16 @@
             "format": "binary",
             "type": "string",
             "description": "可选封面文件，优先于 thumb_url"
+          },
+          {
+            "name": "purpose",
+            "in": "formData",
+            "enum": [
+              "chat",
+              "record"
+            ],
+            "type": "string",
+            "description": "视频用途，默认 chat；记录或笔记使用 record"
           }
         ],
         "responses": {
@@ -4415,6 +4435,54 @@
         ]
       }
     },
+    "/api/message/record": {
+      "post": {
+        "summary": "发送聊天记录",
+        "deprecated": false,
+        "description": "根据 items 构造 type=19 聊天记录，支持文本、图片、视频、位置、文件和动画表情。图片和视频先通过对应 CDN 上传接口指定 purpose=record，将响应 data 直接放入条目 media；发送时不下载或转存。duration 支持小数秒，XML 向上取整。new_msg_id 使用十进制字符串",
+        "tags": [
+          "消息"
+        ],
+        "parameters": [
+          {
+            "required": true,
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "$ref": "#/definitions/handler.MessageSendRecordData"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {},
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/handler.Response"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/definitions/messagev3.SendAppMessageResponse"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        },
+        "security": [],
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ]
+      }
+    },
     "/api/message/transcribe/voice": {
       "get": {
         "summary": "语音转文字",
@@ -4693,11 +4761,11 @@
         ]
       }
     },
-    "/api/message/record": {
+    "/api/message/music": {
       "post": {
-        "summary": "发送聊天记录",
+        "summary": "发送音乐消息",
         "deprecated": false,
-        "description": "根据 items 构造 type=19 聊天记录，支持文本、图片、视频、位置、文件和动画表情。媒体使用已有记录资源，不自动下载或转存。new_msg_id 使用十进制字符串",
+        "description": "根据歌曲信息构造 type=3 音乐卡片，默认来源为 QQ 音乐。必填 receiver、title、desc、url、data_url；可选封面 album_url、歌词 lyric、完整音乐标识 mid 及来源扩展 statextstr。播放地址需由调用方提供有效链接，不下载或上传音频",
         "tags": [
           "消息"
         ],
@@ -4707,7 +4775,7 @@
             "name": "body",
             "in": "body",
             "schema": {
-              "$ref": "#/definitions/handler.MessageSendRecordData"
+              "$ref": "#/definitions/handler.MessageSendMusicData"
             }
           }
         ],
@@ -4724,6 +4792,54 @@
                   "properties": {
                     "data": {
                       "$ref": "#/definitions/messagev3.SendAppMessageResponse"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        },
+        "security": [],
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ]
+      }
+    },
+    "/api/message/pat": {
+      "post": {
+        "summary": "发送拍一拍",
+        "deprecated": false,
+        "description": "向个人会话或群聊中的指定用户发送拍一拍",
+        "tags": [
+          "消息"
+        ],
+        "parameters": [
+          {
+            "required": true,
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "$ref": "#/definitions/handler.MessageSendPatData"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {},
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/handler.Response"
+                },
+                {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/definitions/messagev3.SendPatResponse"
                     }
                   },
                   "type": "object"
@@ -6058,23 +6174,6 @@
       },
       "type": "object"
     },
-    "basev3.Commands_Item": {
-      "properties": {
-        "buffer": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/basev3.Buffer"
-            }
-          ],
-          "description": "命令数据"
-        },
-        "id": {
-          "description": "命令 ID",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
     "basev3.Gender": {
       "enum": [
         0,
@@ -6084,9 +6183,9 @@
       "format": "int32",
       "type": "integer",
       "x-enum-varnames": [
-        "Gender_UNKNOWN_GENDER",
-        "Gender_MALE",
-        "Gender_FEMALE"
+        "GenderUnspecified",
+        "GenderMale",
+        "GenderFemale"
       ]
     },
     "basev3.OperateResponse": {
@@ -6098,46 +6197,10 @@
         "result": {
           "allOf": [
             {
-              "$ref": "#/definitions/basev3.OperateResponse_Result"
+              "$ref": "#/definitions/basev3.OperateResponseResult"
             }
           ],
           "description": "操作返回结果"
-        }
-      },
-      "type": "object"
-    },
-    "basev3.OperateResponse_Result": {
-      "properties": {
-        "codes": {
-          "description": "与命令顺序对应的返回码",
-          "items": {
-            "type": "integer"
-          },
-          "type": "array"
-        },
-        "count": {
-          "description": "操作结果数量",
-          "type": "integer"
-        },
-        "messages": {
-          "description": "与命令顺序对应的错误信息",
-          "items": {
-            "$ref": "#/definitions/basev3.OperateResponse_Result_ErrorMessage"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "basev3.OperateResponse_Result_ErrorMessage": {
-      "properties": {
-        "content": {
-          "description": "错误正文",
-          "type": "string"
-        },
-        "title": {
-          "description": "错误标题",
-          "type": "string"
         }
       },
       "type": "object"
@@ -6206,9 +6269,21 @@
           "description": "文件大小",
           "type": "integer"
         },
+        "file_type": {
+          "description": "记录用途正文类型为 1",
+          "type": "integer"
+        },
         "file_width": {
           "description": "图片宽度",
           "type": "integer"
+        },
+        "format": {
+          "description": "实际图片格式",
+          "type": "string"
+        },
+        "head256_md5": {
+          "description": "正文前最多 256 字节 MD5",
+          "type": "string"
         },
         "hit_md5": {
           "description": "通过 CDN 原文 MD5 检查复用资源",
@@ -6218,9 +6293,25 @@
           "description": "新消息ID",
           "type": "integer"
         },
+        "thumb_aes_key": {
+          "description": "独立缩略图 AES 密钥",
+          "type": "string"
+        },
+        "thumb_file_type": {
+          "description": "记录用途缩略图类型为 1",
+          "type": "integer"
+        },
+        "thumb_head256_md5": {
+          "description": "缩略图前最多 256 字节 MD5",
+          "type": "string"
+        },
         "thumb_height": {
           "description": "缩略图高度",
           "type": "integer"
+        },
+        "thumb_id": {
+          "description": "记录用途独立缩略图资源",
+          "type": "string"
         },
         "thumb_md5": {
           "description": "缩略图MD5",
@@ -6333,6 +6424,10 @@
           "description": "视频文件大小",
           "type": "integer"
         },
+        "file_type": {
+          "description": "记录用途视频正文类型为 4",
+          "type": "integer"
+        },
         "hit_md5": {
           "description": "通过 CDN 原文 MD5 检查复用资源",
           "type": "boolean"
@@ -6341,12 +6436,28 @@
           "description": "CDN 返回的 MP4 标识摘要",
           "type": "string"
         },
+        "thumb_aes_key": {
+          "description": "记录用途独立封面 AES 密钥",
+          "type": "string"
+        },
+        "thumb_file_type": {
+          "description": "记录用途封面类型为 1",
+          "type": "integer"
+        },
+        "thumb_head256_md5": {
+          "description": "独立封面前最多 256 字节 MD5",
+          "type": "string"
+        },
         "thumb_height": {
           "description": "封面高度",
           "type": "integer"
         },
         "thumb_id": {
           "description": "封面 CDN 标识，未独立返回时与 file_id 相同",
+          "type": "string"
+        },
+        "thumb_md5": {
+          "description": "独立封面原文 MD5",
           "type": "string"
         },
         "thumb_size": {
@@ -6563,70 +6674,10 @@
         "tools": {
           "allOf": [
             {
-              "$ref": "#/definitions/contactv3.GetChatroomInfoDetailResponse_Tools"
+              "$ref": "#/definitions/contactv3.GetChatroomInfoDetailResponseTools"
             }
           ],
           "description": "群工具"
-        }
-      },
-      "type": "object"
-    },
-    "contactv3.GetChatroomInfoDetailResponse_Tools": {
-      "properties": {
-        "app_count": {
-          "description": "群工具小程序数量",
-          "type": "integer"
-        },
-        "app_list": {
-          "description": "群工具小程序列表",
-          "items": {
-            "$ref": "#/definitions/contactv3.GetChatroomInfoDetailResponse_Tools_Todo"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "contactv3.GetChatroomInfoDetailResponse_Tools_Todo": {
-      "properties": {
-        "creator": {
-          "description": "创建者",
-          "type": "string"
-        },
-        "custom_info": {
-          "description": "自定义信息",
-          "items": {
-            "type": "integer"
-          },
-          "type": "array"
-        },
-        "id": {
-          "description": "待办ID",
-          "type": "string"
-        },
-        "manager": {
-          "description": "管理员",
-          "type": "string"
-        },
-        "path": {
-          "description": "路径",
-          "type": "string"
-        },
-        "related_msg_id": {
-          "description": "相关消息ID",
-          "type": "integer"
-        },
-        "time": {
-          "description": "时间",
-          "type": "integer"
-        },
-        "title": {
-          "description": "标题",
-          "type": "string"
-        },
-        "username": {
-          "description": "用户名",
-          "type": "string"
         }
       },
       "type": "object"
@@ -6673,22 +6724,9 @@
         "ticket": {
           "description": "验证用户票据，正常好友为空",
           "items": {
-            "$ref": "#/definitions/contactv3.GetContactResponse_VerifyUserValidTicket"
+            "$ref": "#/definitions/contactv3.GetContactResponseVerifyUserValidTicket"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "contactv3.GetContactResponse_VerifyUserValidTicket": {
-      "properties": {
-        "ticket": {
-          "description": "票据",
-          "type": "string"
-        },
-        "username": {
-          "description": "用户名",
-          "type": "string"
         }
       },
       "type": "object"
@@ -6760,7 +6798,7 @@
         "result": {
           "allOf": [
             {
-              "$ref": "#/definitions/contactv3.ListMembersResponse_Result"
+              "$ref": "#/definitions/contactv3.ListMembersResponseResult"
             }
           ],
           "description": "群成员数据"
@@ -6768,59 +6806,6 @@
         "server_version": {
           "description": "服务端版本",
           "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "contactv3.ListMembersResponse_Result": {
-      "properties": {
-        "count": {
-          "description": "成员数量",
-          "type": "integer"
-        },
-        "info_mask": {
-          "description": "信息掩码",
-          "type": "integer"
-        },
-        "list": {
-          "description": "群成员列表",
-          "items": {
-            "$ref": "#/definitions/contactv3.ListMembersResponse_Result_MemberInfo"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "contactv3.ListMembersResponse_Result_MemberInfo": {
-      "properties": {
-        "big_avatar_url": {
-          "description": "大头像URL",
-          "type": "string"
-        },
-        "display_name": {
-          "description": "显示名称",
-          "type": "string"
-        },
-        "flag": {
-          "description": "群成员标志",
-          "type": "integer"
-        },
-        "inviter_username": {
-          "description": "邀请者用户名",
-          "type": "string"
-        },
-        "nickname": {
-          "description": "昵称",
-          "type": "string"
-        },
-        "small_avatar_url": {
-          "description": "小头像URL",
-          "type": "string"
-        },
-        "username": {
-          "description": "用户名",
-          "type": "string"
         }
       },
       "type": "object"
@@ -6947,7 +6932,7 @@
         "custom_info": {
           "allOf": [
             {
-              "$ref": "#/definitions/contactv3.OpenIMContact_CustomInfo"
+              "$ref": "#/definitions/contactv3.OpenIMContactCustomInfo"
             }
           ],
           "description": "自定义信息"
@@ -7003,19 +6988,6 @@
         "username": {
           "description": "TP用户名",
           "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "contactv3.OpenIMContact_CustomInfo": {
-      "properties": {
-        "detail": {
-          "description": "详情",
-          "type": "string"
-        },
-        "detail_visible": {
-          "description": "详情可见",
-          "type": "integer"
         }
       },
       "type": "object"
@@ -7077,7 +7049,7 @@
         "contact_list": {
           "description": "联系人列表",
           "items": {
-            "$ref": "#/definitions/contactv3.SearchContactResponse_SearchContactItem"
+            "$ref": "#/definitions/contactv3.SearchContactResponseSearchContactItem"
           },
           "type": "array"
         },
@@ -7163,151 +7135,6 @@
             }
           ],
           "description": "响应缓冲区"
-        },
-        "signature": {
-          "description": "签名",
-          "type": "string"
-        },
-        "small_avatar_url": {
-          "description": "小头像URL",
-          "type": "string"
-        },
-        "sns_user_info": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/contactv3.SnsUserInfo"
-            }
-          ],
-          "description": "朋友圈用户信息"
-        },
-        "username": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "用户名"
-        },
-        "verify_flag": {
-          "description": "验证标志",
-          "type": "integer"
-        },
-        "verify_info": {
-          "description": "验证信息",
-          "type": "string"
-        },
-        "weibo": {
-          "description": "微博",
-          "type": "string"
-        },
-        "weibo_flag": {
-          "description": "微博标志",
-          "type": "integer"
-        },
-        "weibo_nickname": {
-          "description": "微博昵称",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "contactv3.SearchContactResponse_SearchContactItem": {
-      "properties": {
-        "album_bg_image_id": {
-          "description": "相册背景图ID",
-          "type": "string"
-        },
-        "album_flag": {
-          "description": "相册标志",
-          "type": "integer"
-        },
-        "album_style": {
-          "description": "相册样式",
-          "type": "integer"
-        },
-        "alias": {
-          "description": "别名",
-          "type": "string"
-        },
-        "antispam_ticket": {
-          "description": "反垃圾票据",
-          "type": "string"
-        },
-        "avatar_buffer": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/basev3.Buffer"
-            }
-          ],
-          "description": "头像缓冲区"
-        },
-        "big_avatar_url": {
-          "description": "大头像URL",
-          "type": "string"
-        },
-        "brand_list": {
-          "description": "我的品牌列表",
-          "type": "string"
-        },
-        "city": {
-          "description": "城市",
-          "type": "string"
-        },
-        "country": {
-          "description": "国家",
-          "type": "string"
-        },
-        "customized_info": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/contactv3.CustomizedInfo"
-            }
-          ],
-          "description": "自定义信息"
-        },
-        "gender": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/basev3.Gender"
-            }
-          ],
-          "description": "性别"
-        },
-        "match_type": {
-          "description": "匹配类型",
-          "type": "integer"
-        },
-        "nickname": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "昵称"
-        },
-        "nickname_jianpin": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "拼音首字母"
-        },
-        "nickname_quanpin": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "全拼"
-        },
-        "personal_card": {
-          "description": "个人名片",
-          "type": "integer"
-        },
-        "province": {
-          "description": "省份",
-          "type": "string"
         },
         "signature": {
           "description": "签名",
@@ -7488,22 +7315,9 @@
         "results": {
           "description": "删除结果列表",
           "items": {
-            "$ref": "#/definitions/favoritev3.BatchDeleteItemResponse_Result"
+            "$ref": "#/definitions/favoritev3.BatchDeleteItemResponseResult"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "favoritev3.BatchDeleteItemResponse_Result": {
-      "properties": {
-        "code": {
-          "description": "返回码",
-          "type": "integer"
-        },
-        "id": {
-          "description": "收藏ID",
-          "type": "integer"
         }
       },
       "type": "object"
@@ -7525,38 +7339,9 @@
         "objects": {
           "description": "收藏对象列表",
           "items": {
-            "$ref": "#/definitions/favoritev3.BatchGetItemResponse_Object"
+            "$ref": "#/definitions/favoritev3.BatchGetItemResponseObject"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "favoritev3.BatchGetItemResponse_Object": {
-      "properties": {
-        "flag": {
-          "description": "标志",
-          "type": "integer"
-        },
-        "id": {
-          "description": "收藏ID",
-          "type": "integer"
-        },
-        "object": {
-          "description": "收藏对象",
-          "type": "string"
-        },
-        "status": {
-          "description": "状态",
-          "type": "integer"
-        },
-        "update_sequence": {
-          "description": "更新序列",
-          "type": "integer"
-        },
-        "update_time": {
-          "description": "更新时间",
-          "type": "integer"
         }
       },
       "type": "object"
@@ -7578,54 +7363,9 @@
         "result": {
           "description": "检查结果列表",
           "items": {
-            "$ref": "#/definitions/favoritev3.CheckCDNResponse_Result"
+            "$ref": "#/definitions/favoritev3.CheckCDNResponseResult"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "favoritev3.CheckCDNResponse_Result": {
-      "properties": {
-        "aes_key": {
-          "description": "AES密钥",
-          "type": "string"
-        },
-        "data_status": {
-          "description": "数据状态",
-          "type": "integer"
-        },
-        "encrypt_version": {
-          "description": "加密版本",
-          "type": "integer"
-        },
-        "head256_md5": {
-          "description": "头部256 MD5",
-          "type": "string"
-        },
-        "id": {
-          "description": "文件ID",
-          "type": "string"
-        },
-        "md5": {
-          "description": "MD5",
-          "type": "string"
-        },
-        "media_id": {
-          "description": "媒体ID",
-          "type": "string"
-        },
-        "size": {
-          "description": "文件大小",
-          "type": "integer"
-        },
-        "status": {
-          "description": "状态",
-          "type": "integer"
-        },
-        "url": {
-          "description": "文件URL",
-          "type": "string"
         }
       },
       "type": "object"
@@ -8569,7 +8309,7 @@
         "all_day_time": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.DisturbSetting_TimeSpan"
+              "$ref": "#/definitions/messagev3.DisturbSettingTimeSpan"
             }
           ],
           "description": "全天时间"
@@ -8581,31 +8321,10 @@
         "night_time": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.DisturbSetting_TimeSpan"
+              "$ref": "#/definitions/messagev3.DisturbSettingTimeSpan"
             }
           ],
           "description": "夜间时间"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.DisturbSetting_TimeSpan": {
-      "properties": {
-        "begin_hour": {
-          "description": "开始小时",
-          "type": "integer"
-        },
-        "begin_min": {
-          "description": "开始分钟",
-          "type": "integer"
-        },
-        "end_hour": {
-          "description": "结束小时",
-          "type": "integer"
-        },
-        "end_min": {
-          "description": "结束分钟",
-          "type": "integer"
         }
       },
       "type": "object"
@@ -8636,7 +8355,7 @@
         "additional_contact_list": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.ModifyContact_AdditionalContactList"
+              "$ref": "#/definitions/messagev3.ModifyContactAdditionalContactList"
             }
           ],
           "description": "附加联系人列表"
@@ -8708,7 +8427,7 @@
         "chatroom_info_list": {
           "description": "群组信息列表",
           "items": {
-            "$ref": "#/definitions/messagev3.ModifyContact_ChatroomInfo"
+            "$ref": "#/definitions/messagev3.ModifyContactChatroomInfo"
           },
           "type": "array"
         },
@@ -8818,7 +8537,7 @@
         "members": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.ModifyContact_ChatroomMemberData"
+              "$ref": "#/definitions/messagev3.ModifyContactChatroomMemberData"
             }
           ],
           "description": "群成员数据"
@@ -8838,7 +8557,7 @@
         "mobile_info": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.ModifyContact_MobileInfo"
+              "$ref": "#/definitions/messagev3.ModifyContactMobileInfo"
             }
           ],
           "description": "电话号码列表信息"
@@ -8962,130 +8681,6 @@
       },
       "type": "object"
     },
-    "messagev3.ModifyContact_AdditionalContactList": {
-      "properties": {
-        "item": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/messagev3.ModifyContact_AdditionalContactList_LinkedinItem"
-            }
-          ],
-          "description": "LinkedIn联系人项"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.ModifyContact_AdditionalContactList_LinkedinItem": {
-      "properties": {
-        "member_id": {
-          "description": "LinkedIn成员ID",
-          "type": "string"
-        },
-        "name": {
-          "description": "LinkedIn名称",
-          "type": "string"
-        },
-        "public_url": {
-          "description": "LinkedIn公开URL",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.ModifyContact_ChatroomInfo": {
-      "properties": {
-        "nickname": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "昵称"
-        },
-        "username": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "用户名"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.ModifyContact_ChatroomMemberData": {
-      "properties": {
-        "count": {
-          "description": "成员数量",
-          "type": "integer"
-        },
-        "info_mask": {
-          "description": "信息掩码",
-          "type": "integer"
-        },
-        "list": {
-          "description": "群成员列表",
-          "items": {
-            "$ref": "#/definitions/messagev3.ModifyContact_ChatroomMemberData_MemberInfo"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.ModifyContact_ChatroomMemberData_MemberInfo": {
-      "properties": {
-        "big_avatar_url": {
-          "description": "大头像URL",
-          "type": "string"
-        },
-        "chatroom_member_flag": {
-          "description": "群成员标志",
-          "type": "integer"
-        },
-        "display_name": {
-          "description": "显示名称",
-          "type": "string"
-        },
-        "extend_xml": {
-          "description": "入群追溯消息",
-          "type": "string"
-        },
-        "inviter_username": {
-          "description": "邀请者用户名",
-          "type": "string"
-        },
-        "nickname": {
-          "description": "昵称",
-          "type": "string"
-        },
-        "small_avatar_url": {
-          "description": "小头像URL",
-          "type": "string"
-        },
-        "username": {
-          "description": "用户名",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.ModifyContact_MobileInfo": {
-      "properties": {
-        "count": {
-          "description": "数量",
-          "type": "integer"
-        },
-        "list": {
-          "description": "电话号码列表",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
     "messagev3.ModifyUserInfo": {
       "properties": {
         "album_bg_image_id": {
@@ -9174,7 +8769,7 @@
         "gmail_list": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.ModifyUserInfo_GmailList"
+              "$ref": "#/definitions/messagev3.ModifyUserInfoGmailList"
             }
           ],
           "description": "Gmail列表"
@@ -9274,45 +8869,12 @@
       },
       "type": "object"
     },
-    "messagev3.ModifyUserInfo_GmailList": {
-      "properties": {
-        "count": {
-          "description": "数量",
-          "type": "integer"
-        },
-        "list": {
-          "description": "列表",
-          "items": {
-            "$ref": "#/definitions/messagev3.ModifyUserInfo_GmailList_Info"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.ModifyUserInfo_GmailList_Info": {
-      "properties": {
-        "account": {
-          "description": "Gmail账号",
-          "type": "string"
-        },
-        "err_code": {
-          "description": "Gmail错误码",
-          "type": "integer"
-        },
-        "switch": {
-          "description": "Gmail开关",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
     "messagev3.MomentsObject": {
       "properties": {
         "app_info": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.MomentsObject_AppInfo"
+              "$ref": "#/definitions/messagev3.MomentsObjectAppInfo"
             }
           ],
           "description": "应用信息"
@@ -9361,7 +8923,7 @@
         "comment_user_list": {
           "description": "评论用户列表",
           "items": {
-            "$ref": "#/definitions/messagev3.MomentsObject_CommentInfo"
+            "$ref": "#/definitions/messagev3.MomentsObjectCommentInfo"
           },
           "type": "array"
         },
@@ -9400,7 +8962,7 @@
         "like_user_list": {
           "description": "点赞用户列表",
           "items": {
-            "$ref": "#/definitions/messagev3.MomentsObject_CommentInfo"
+            "$ref": "#/definitions/messagev3.MomentsObjectCommentInfo"
           },
           "type": "array"
         },
@@ -9430,7 +8992,7 @@
         "pre_download_info": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.MomentsObject_PreDownloadInfo"
+              "$ref": "#/definitions/messagev3.MomentsObjectPreDownloadInfo"
             }
           ],
           "description": "预下载信息"
@@ -9438,7 +9000,7 @@
         "red_envelops": {
           "allOf": [
             {
-              "$ref": "#/definitions/messagev3.MomentsObject_RedEnvelops"
+              "$ref": "#/definitions/messagev3.MomentsObjectRedEnvelops"
             }
           ],
           "description": "红包信息"
@@ -9466,142 +9028,7 @@
         "with_user_list": {
           "description": "关联用户列表",
           "items": {
-            "$ref": "#/definitions/messagev3.MomentsObject_CommentInfo"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.MomentsObject_AppInfo": {
-      "properties": {
-        "app_id": {
-          "description": "App ID",
-          "type": "integer"
-        },
-        "map_poi_id": {
-          "description": "地图POI ID",
-          "type": "string"
-        },
-        "r_score": {
-          "description": "R分数",
-          "type": "integer"
-        },
-        "redirect_url": {
-          "description": "重定向URL",
-          "type": "string"
-        },
-        "show_type": {
-          "description": "显示类型",
-          "type": "integer"
-        },
-        "username": {
-          "description": "用户名",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.MomentsObject_CommentInfo": {
-      "properties": {
-        "comment_flag": {
-          "description": "评论标志",
-          "type": "integer"
-        },
-        "comment_id": {
-          "description": "评论ID",
-          "type": "integer"
-        },
-        "comment_id2": {
-          "description": "评论ID2",
-          "type": "integer"
-        },
-        "content": {
-          "description": "内容",
-          "type": "string"
-        },
-        "create_time": {
-          "description": "创建时间",
-          "type": "integer"
-        },
-        "delete_flag": {
-          "description": "删除标志",
-          "type": "integer"
-        },
-        "is_not_rich_text": {
-          "description": "是否非富文本",
-          "type": "integer"
-        },
-        "nickname": {
-          "description": "昵称",
-          "type": "string"
-        },
-        "reply_comment_id": {
-          "description": "回复评论ID",
-          "type": "integer"
-        },
-        "reply_comment_id2": {
-          "description": "回复评论ID2",
-          "type": "integer"
-        },
-        "reply_username": {
-          "description": "回复用户名",
-          "type": "string"
-        },
-        "source": {
-          "description": "来源",
-          "type": "integer"
-        },
-        "type": {
-          "description": "类型",
-          "type": "integer"
-        },
-        "username": {
-          "description": "用户名",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.MomentsObject_PreDownloadInfo": {
-      "properties": {
-        "net_type": {
-          "description": "网络类型",
-          "type": "integer"
-        },
-        "no_pre_download_range": {
-          "description": "不预下载范围",
-          "type": "string"
-        },
-        "percent": {
-          "description": "百分比",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.MomentsObject_RedEnvelops": {
-      "properties": {
-        "report_id": {
-          "description": "上报ID",
-          "type": "integer"
-        },
-        "report_key": {
-          "description": "上报密钥",
-          "type": "integer"
-        },
-        "resource_id": {
-          "description": "资源ID",
-          "type": "integer"
-        },
-        "reward_count": {
-          "description": "打赏数量",
-          "type": "integer"
-        },
-        "reward_user_list": {
-          "description": "打赏用户列表",
-          "items": {
-            "type": "integer"
+            "$ref": "#/definitions/messagev3.MomentsObjectCommentInfo"
           },
           "type": "array"
         }
@@ -9782,53 +9209,12 @@
         "list": {
           "description": "响应列表",
           "items": {
-            "$ref": "#/definitions/messagev3.SendMessageResponse_Result"
+            "$ref": "#/definitions/messagev3.SendMessageResponseResult"
           },
           "type": "array"
         },
         "unknown": {
           "description": "未知字段",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.SendMessageResponse_Result": {
-      "properties": {
-        "client_id": {
-          "description": "客户端消息ID",
-          "type": "integer"
-        },
-        "code": {
-          "description": "返回码，0-成功，-22-消息已发出但被对方拒收（被拉黑），-44-对方开启了朋友验证（被删除好友）",
-          "type": "integer"
-        },
-        "create_time": {
-          "description": "创建时间",
-          "type": "integer"
-        },
-        "id": {
-          "description": "消息ID",
-          "type": "integer"
-        },
-        "new_id": {
-          "description": "新消息ID",
-          "type": "integer"
-        },
-        "receiver": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "接收者用户名"
-        },
-        "server_time": {
-          "description": "服务器时间",
-          "type": "integer"
-        },
-        "type": {
-          "description": "类型",
           "type": "integer"
         }
       },
@@ -9876,38 +9262,9 @@
         "result": {
           "description": "emoji上传响应列表",
           "items": {
-            "$ref": "#/definitions/messagev3.UploadEmojiResponse_Result"
+            "$ref": "#/definitions/messagev3.UploadEmojiResponseResult"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "messagev3.UploadEmojiResponse_Result": {
-      "properties": {
-        "code": {
-          "description": "返回码",
-          "type": "integer"
-        },
-        "id": {
-          "description": "消息ID",
-          "type": "integer"
-        },
-        "md5": {
-          "description": "MD5值",
-          "type": "string"
-        },
-        "new_id": {
-          "description": "新消息ID",
-          "type": "integer"
-        },
-        "offset": {
-          "description": "起始位置",
-          "type": "integer"
-        },
-        "size": {
-          "description": "总长度",
-          "type": "integer"
         }
       },
       "type": "object"
@@ -10347,7 +9704,7 @@
         "unknown": {
           "description": "未识别的同步命令，保留原始数据供排查。",
           "items": {
-            "$ref": "#/definitions/basev3.Commands_Item"
+            "$ref": "#/definitions/basev3.CommandsItem"
           },
           "type": "array"
         }
@@ -10533,7 +9890,7 @@
         "advertise_list": {
           "description": "广告列表",
           "items": {
-            "$ref": "#/definitions/momentsv3.TimelineResponse_Advertise"
+            "$ref": "#/definitions/momentsv3.TimelineResponseAdvertise"
           },
           "type": "array"
         },
@@ -10590,7 +9947,7 @@
         "recommend_list": {
           "description": "推荐列表",
           "items": {
-            "$ref": "#/definitions/momentsv3.TimelineResponse_Recommend"
+            "$ref": "#/definitions/momentsv3.TimelineResponseRecommend"
           },
           "type": "array"
         },
@@ -10620,81 +9977,6 @@
             "type": "integer"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "momentsv3.TimelineResponse_Advertise": {
-      "properties": {
-        "info": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "广告信息"
-        },
-        "object": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/momentsv3.ADObject"
-            }
-          ],
-          "description": "广告对象"
-        },
-        "pos": {
-          "description": "位置",
-          "type": "integer"
-        },
-        "remind_info": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/momentsv3.RemindFriendsInfo"
-            }
-          ],
-          "description": "提醒信息"
-        }
-      },
-      "type": "object"
-    },
-    "momentsv3.TimelineResponse_Recommend": {
-      "properties": {
-        "info": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "推荐信息"
-        },
-        "object": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/momentsv3.TimelineResponse_Recommend_Object"
-            }
-          ],
-          "description": "推荐对象"
-        }
-      },
-      "type": "object"
-    },
-    "momentsv3.TimelineResponse_Recommend_Object": {
-      "properties": {
-        "moments_object": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/messagev3.MomentsObject"
-            }
-          ],
-          "description": "朋友圈对象"
-        },
-        "recommend_xml": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/wrapperspb.StringValue"
-            }
-          ],
-          "description": "推荐XML"
         }
       },
       "type": "object"
@@ -10906,7 +10188,7 @@
         "http_header_list": {
           "description": "HTTP头列表",
           "items": {
-            "$ref": "#/definitions/officialv3.GetA8KeyResponse_HttpHeader"
+            "$ref": "#/definitions/officialv3.GetA8KeyResponseHTTPHeader"
           },
           "type": "array"
         },
@@ -10921,7 +10203,7 @@
         "jsapi_permission": {
           "allOf": [
             {
-              "$ref": "#/definitions/officialv3.GetA8KeyResponse_JSAPIPermissionBitSet"
+              "$ref": "#/definitions/officialv3.GetA8KeyResponseJSAPIPermissionBitSet"
             }
           ],
           "description": "JSAPI权限位集"
@@ -10941,7 +10223,7 @@
         "scope_list": {
           "description": "授权范围列表",
           "items": {
-            "$ref": "#/definitions/officialv3.GetA8KeyResponse_BizScopeInfo"
+            "$ref": "#/definitions/officialv3.GetA8KeyResponseBizScopeInfo"
           },
           "type": "array"
         },
@@ -10964,68 +10246,6 @@
         "wording": {
           "description": "文案",
           "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "officialv3.GetA8KeyResponse_BizScopeInfo": {
-      "properties": {
-        "api_count": {
-          "description": "API数量",
-          "type": "integer"
-        },
-        "api_list": {
-          "description": "API列表",
-          "items": {
-            "$ref": "#/definitions/wrapperspb.StringValue"
-          },
-          "type": "array"
-        },
-        "scope": {
-          "description": "授权范围",
-          "type": "string"
-        },
-        "scope_description": {
-          "description": "授权范围说明",
-          "type": "string"
-        },
-        "scope_status": {
-          "description": "授权范围状态",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "officialv3.GetA8KeyResponse_HttpHeader": {
-      "properties": {
-        "key": {
-          "description": "键",
-          "type": "string"
-        },
-        "value": {
-          "description": "值",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "officialv3.GetA8KeyResponse_JSAPIPermissionBitSet": {
-      "properties": {
-        "value1": {
-          "description": "权限值1",
-          "type": "integer"
-        },
-        "value2": {
-          "description": "权限值2",
-          "type": "integer"
-        },
-        "value3": {
-          "description": "权限值3",
-          "type": "integer"
-        },
-        "value4": {
-          "description": "权限值4",
-          "type": "integer"
         }
       },
       "type": "object"
@@ -11058,7 +10278,7 @@
         "jsapi_result": {
           "allOf": [
             {
-              "$ref": "#/definitions/officialv3.JSAPIPreVerifyResponse_JSAPIResult"
+              "$ref": "#/definitions/officialv3.JSAPIPreVerifyResponseJSAPIResult"
             }
           ],
           "description": "JSAPI基础响应"
@@ -11069,23 +10289,6 @@
             "type": "string"
           },
           "type": "array"
-        }
-      },
-      "type": "object"
-    },
-    "officialv3.JSAPIPreVerifyResponse_JSAPIResult": {
-      "properties": {
-        "code": {
-          "description": "返回码",
-          "type": "integer"
-        },
-        "error": {
-          "description": "错误信息",
-          "type": "string"
-        },
-        "json": {
-          "description": "微信响应JSON",
-          "type": "string"
         }
       },
       "type": "object"
@@ -11238,63 +10441,10 @@
         "info": {
           "allOf": [
             {
-              "$ref": "#/definitions/userv3.GetSafetyInfoResponse_SafetyInfo"
+              "$ref": "#/definitions/userv3.GetSafetyInfoResponseSafetyInfo"
             }
           ],
           "description": "安全信息"
-        }
-      },
-      "type": "object"
-    },
-    "userv3.GetSafetyInfoResponse_SafetyDevice": {
-      "properties": {
-        "device_name": {
-          "description": "设备名称",
-          "type": "string"
-        },
-        "device_type": {
-          "description": "设备类型",
-          "type": "string"
-        },
-        "last_time": {
-          "description": "最后登录时间",
-          "type": "integer"
-        },
-        "uuid": {
-          "description": "设备UUID",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "userv3.GetSafetyInfoResponse_SafetyInfo": {
-      "properties": {
-        "device_list": {
-          "description": "设备列表",
-          "items": {
-            "$ref": "#/definitions/userv3.GetSafetyInfoResponse_SafetyDevice"
-          },
-          "type": "array"
-        },
-        "has_face": {
-          "description": "是否有人脸",
-          "type": "boolean"
-        },
-        "has_password": {
-          "description": "是否有微信密码",
-          "type": "boolean"
-        },
-        "has_voice": {
-          "description": "是否有语音",
-          "type": "boolean"
-        },
-        "switch_face": {
-          "description": "人脸开关",
-          "type": "boolean"
-        },
-        "switch_voice": {
-          "description": "语音开关",
-          "type": "boolean"
         }
       },
       "type": "object"
@@ -11709,39 +10859,6 @@
       ],
       "type": "object"
     },
-    "miniappv3.BizJsApiGetUserOpenIdResponse": {
-      "properties": {
-        "avatar_url": {
-          "description": "头像URL",
-          "type": "string"
-        },
-        "base_response": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/basev3.BaseResponse"
-            }
-          ],
-          "description": "基础响应"
-        },
-        "friend_relation": {
-          "description": "好友关系",
-          "type": "integer"
-        },
-        "nickname": {
-          "description": "昵称",
-          "type": "string"
-        },
-        "open_id": {
-          "description": "OpenID",
-          "type": "string"
-        },
-        "signature": {
-          "description": "签名",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
     "miniappv3.CheckVerifyCodeResponse": {
       "properties": {
         "base_response": {
@@ -11809,7 +10926,7 @@
         "history_list": {
           "description": "历史列表",
           "items": {
-            "$ref": "#/definitions/miniappv3.GetUsageRecordResponse_Item"
+            "$ref": "#/definitions/miniappv3.GetUsageRecordResponseItem"
           },
           "type": "array"
         },
@@ -11824,41 +10941,12 @@
         "star_list": {
           "description": "收藏列表",
           "items": {
-            "$ref": "#/definitions/miniappv3.GetUsageRecordResponse_Item"
+            "$ref": "#/definitions/miniappv3.GetUsageRecordResponseItem"
           },
           "type": "array"
         },
         "status": {
           "description": "状态",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "miniappv3.GetUsageRecordResponse_Item": {
-      "properties": {
-        "app_desc": {
-          "description": "小程序描述",
-          "type": "string"
-        },
-        "is_from_outer": {
-          "description": "是否来自外部",
-          "type": "boolean"
-        },
-        "order": {
-          "description": "排序值",
-          "type": "integer"
-        },
-        "update_time": {
-          "description": "更新时间",
-          "type": "integer"
-        },
-        "username": {
-          "description": "用户名",
-          "type": "string"
-        },
-        "version_type": {
-          "description": "版本类型",
           "type": "integer"
         }
       },
@@ -12221,16 +11309,16 @@
       "format": "int32",
       "type": "integer",
       "x-enum-comments": {
-        "CGICommand_CGI_CMD_UNKNOWN": "未知",
-        "CGICommand_PLATFORM_NOTIFY_CHECK_RESULT": "平台通知检查结果",
-        "CGICommand_PLATFORM_QUERY_BZJ_INFO": "平台查询保证金信息",
-        "CGICommand_PLATFORM_QUERY_CHECK_RECORD": "平台查询检查记录",
-        "CGICommand_PLATFORM_QUERY_CHECK_RESULT": "平台查询检查结果",
-        "CGICommand_QUERY_BIZ_CHECK_RESULT": "查询业务检查结果",
-        "CGICommand_QUERY_NEW_PARTNER_ID": "查询新合作伙伴ID",
-        "CGICommand_WEB_NOTIFY_CHECK_RESULT": "Web通知检查结果",
-        "CGICommand_WEB_QUERY_CHECK_RECORD": "Web查询检查记录",
-        "CGICommand_WEB_QUERY_CHECK_RESULT": "Web查询检查结果"
+        "CGICommandCgiCommandPlatformNotifyCheckResult": "平台通知检查结果",
+        "CGICommandCgiCommandPlatformQueryBzjInfo": "平台查询保证金信息",
+        "CGICommandCgiCommandPlatformQueryCheckRecord": "平台查询检查记录",
+        "CGICommandCgiCommandPlatformQueryCheckResult": "平台查询检查结果",
+        "CGICommandCgiCommandQueryBizCheckResult": "查询业务检查结果",
+        "CGICommandCgiCommandQueryNewPartnerID": "查询新合作伙伴ID",
+        "CGICommandCgiCommandUnspecified": "未知",
+        "CGICommandCgiCommandWebNotifyCheckResult": "Web通知检查结果",
+        "CGICommandCgiCommandWebQueryCheckRecord": "Web查询检查记录",
+        "CGICommandCgiCommandWebQueryCheckResult": "Web查询检查结果"
       },
       "x-enum-descriptions": [
         "未知",
@@ -12245,16 +11333,16 @@
         "查询业务检查结果"
       ],
       "x-enum-varnames": [
-        "CGICommand_CGI_CMD_UNKNOWN",
-        "CGICommand_WEB_QUERY_CHECK_RECORD",
-        "CGICommand_PLATFORM_QUERY_CHECK_RECORD",
-        "CGICommand_WEB_QUERY_CHECK_RESULT",
-        "CGICommand_PLATFORM_QUERY_CHECK_RESULT",
-        "CGICommand_WEB_NOTIFY_CHECK_RESULT",
-        "CGICommand_PLATFORM_NOTIFY_CHECK_RESULT",
-        "CGICommand_PLATFORM_QUERY_BZJ_INFO",
-        "CGICommand_QUERY_NEW_PARTNER_ID",
-        "CGICommand_QUERY_BIZ_CHECK_RESULT"
+        "CGICommandCgiCommandUnspecified",
+        "CGICommandCgiCommandWebQueryCheckRecord",
+        "CGICommandCgiCommandPlatformQueryCheckRecord",
+        "CGICommandCgiCommandWebQueryCheckResult",
+        "CGICommandCgiCommandPlatformQueryCheckResult",
+        "CGICommandCgiCommandWebNotifyCheckResult",
+        "CGICommandCgiCommandPlatformNotifyCheckResult",
+        "CGICommandCgiCommandPlatformQueryBzjInfo",
+        "CGICommandCgiCommandQueryNewPartnerID",
+        "CGICommandCgiCommandQueryBizCheckResult"
       ]
     },
     "paymentv3.F2FQrcodeResponse": {
@@ -12540,7 +11628,7 @@
           "type": "string"
         },
         "duration": {
-          "type": "integer"
+          "type": "number"
         },
         "encrypt_version": {
           "type": "integer"
@@ -12626,6 +11714,1192 @@
         },
         "real_chat_name": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "basev3.CommandsItem": {
+      "properties": {
+        "buffer": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/basev3.Buffer"
+            }
+          ],
+          "description": "命令数据"
+        },
+        "id": {
+          "description": "命令 ID",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "basev3.OperateResponseResult": {
+      "properties": {
+        "codes": {
+          "description": "与命令顺序对应的返回码",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "count": {
+          "description": "操作结果数量",
+          "type": "integer"
+        },
+        "messages": {
+          "description": "与命令顺序对应的错误信息",
+          "items": {
+            "$ref": "#/definitions/basev3.OperateResponseResultErrorMessage"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "basev3.OperateResponseResultErrorMessage": {
+      "properties": {
+        "content": {
+          "description": "错误正文",
+          "type": "string"
+        },
+        "title": {
+          "description": "错误标题",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "contactv3.GetChatroomInfoDetailResponseTools": {
+      "properties": {
+        "app_count": {
+          "description": "群工具小程序数量",
+          "type": "integer"
+        },
+        "app_list": {
+          "description": "群工具小程序列表",
+          "items": {
+            "$ref": "#/definitions/contactv3.GetChatroomInfoDetailResponseToolsTodo"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "contactv3.GetChatroomInfoDetailResponseToolsTodo": {
+      "properties": {
+        "creator": {
+          "description": "创建者",
+          "type": "string"
+        },
+        "custom_info": {
+          "description": "自定义信息",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "待办ID",
+          "type": "string"
+        },
+        "manager": {
+          "description": "管理员",
+          "type": "string"
+        },
+        "path": {
+          "description": "路径",
+          "type": "string"
+        },
+        "related_msg_id": {
+          "description": "相关消息ID",
+          "type": "integer"
+        },
+        "time": {
+          "description": "时间",
+          "type": "integer"
+        },
+        "title": {
+          "description": "标题",
+          "type": "string"
+        },
+        "username": {
+          "description": "用户名",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "contactv3.GetContactResponseVerifyUserValidTicket": {
+      "properties": {
+        "ticket": {
+          "description": "票据",
+          "type": "string"
+        },
+        "username": {
+          "description": "用户名",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "contactv3.ListMembersResponseResult": {
+      "properties": {
+        "count": {
+          "description": "成员数量",
+          "type": "integer"
+        },
+        "info_mask": {
+          "description": "信息掩码",
+          "type": "integer"
+        },
+        "list": {
+          "description": "群成员列表",
+          "items": {
+            "$ref": "#/definitions/contactv3.ListMembersResponseResultMemberInfo"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "contactv3.ListMembersResponseResultMemberInfo": {
+      "properties": {
+        "big_avatar_url": {
+          "description": "大头像URL",
+          "type": "string"
+        },
+        "display_name": {
+          "description": "显示名称",
+          "type": "string"
+        },
+        "flag": {
+          "description": "群成员标志",
+          "type": "integer"
+        },
+        "inviter_username": {
+          "description": "邀请者用户名",
+          "type": "string"
+        },
+        "nickname": {
+          "description": "昵称",
+          "type": "string"
+        },
+        "small_avatar_url": {
+          "description": "小头像URL",
+          "type": "string"
+        },
+        "username": {
+          "description": "用户名",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "contactv3.OpenIMContactCustomInfo": {
+      "properties": {
+        "detail": {
+          "description": "详情",
+          "type": "string"
+        },
+        "detail_visible": {
+          "description": "详情可见",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "contactv3.SearchContactResponseSearchContactItem": {
+      "properties": {
+        "album_bg_image_id": {
+          "description": "相册背景图ID",
+          "type": "string"
+        },
+        "album_flag": {
+          "description": "相册标志",
+          "type": "integer"
+        },
+        "album_style": {
+          "description": "相册样式",
+          "type": "integer"
+        },
+        "alias": {
+          "description": "别名",
+          "type": "string"
+        },
+        "antispam_ticket": {
+          "description": "反垃圾票据",
+          "type": "string"
+        },
+        "avatar_buffer": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/basev3.Buffer"
+            }
+          ],
+          "description": "头像缓冲区"
+        },
+        "big_avatar_url": {
+          "description": "大头像URL",
+          "type": "string"
+        },
+        "brand_list": {
+          "description": "我的品牌列表",
+          "type": "string"
+        },
+        "city": {
+          "description": "城市",
+          "type": "string"
+        },
+        "country": {
+          "description": "国家",
+          "type": "string"
+        },
+        "customized_info": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/contactv3.CustomizedInfo"
+            }
+          ],
+          "description": "自定义信息"
+        },
+        "gender": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/basev3.Gender"
+            }
+          ],
+          "description": "性别"
+        },
+        "match_type": {
+          "description": "匹配类型",
+          "type": "integer"
+        },
+        "nickname": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "昵称"
+        },
+        "nickname_jianpin": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "拼音首字母"
+        },
+        "nickname_quanpin": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "全拼"
+        },
+        "personal_card": {
+          "description": "个人名片",
+          "type": "integer"
+        },
+        "province": {
+          "description": "省份",
+          "type": "string"
+        },
+        "signature": {
+          "description": "签名",
+          "type": "string"
+        },
+        "small_avatar_url": {
+          "description": "小头像URL",
+          "type": "string"
+        },
+        "sns_user_info": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/contactv3.SnsUserInfo"
+            }
+          ],
+          "description": "朋友圈用户信息"
+        },
+        "username": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "用户名"
+        },
+        "verify_flag": {
+          "description": "验证标志",
+          "type": "integer"
+        },
+        "verify_info": {
+          "description": "验证信息",
+          "type": "string"
+        },
+        "weibo": {
+          "description": "微博",
+          "type": "string"
+        },
+        "weibo_flag": {
+          "description": "微博标志",
+          "type": "integer"
+        },
+        "weibo_nickname": {
+          "description": "微博昵称",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "favoritev3.BatchDeleteItemResponseResult": {
+      "properties": {
+        "code": {
+          "description": "返回码",
+          "type": "integer"
+        },
+        "id": {
+          "description": "收藏ID",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "favoritev3.BatchGetItemResponseObject": {
+      "properties": {
+        "flag": {
+          "description": "标志",
+          "type": "integer"
+        },
+        "id": {
+          "description": "收藏ID",
+          "type": "integer"
+        },
+        "object": {
+          "description": "收藏对象",
+          "type": "string"
+        },
+        "status": {
+          "description": "状态",
+          "type": "integer"
+        },
+        "update_sequence": {
+          "description": "更新序列",
+          "type": "integer"
+        },
+        "update_time": {
+          "description": "更新时间",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "favoritev3.CheckCDNResponseResult": {
+      "properties": {
+        "aes_key": {
+          "description": "AES密钥",
+          "type": "string"
+        },
+        "data_status": {
+          "description": "数据状态",
+          "type": "integer"
+        },
+        "encrypt_version": {
+          "description": "加密版本",
+          "type": "integer"
+        },
+        "head256_md5": {
+          "description": "头部256 MD5",
+          "type": "string"
+        },
+        "id": {
+          "description": "文件ID",
+          "type": "string"
+        },
+        "md5": {
+          "description": "MD5",
+          "type": "string"
+        },
+        "media_id": {
+          "description": "媒体ID",
+          "type": "string"
+        },
+        "size": {
+          "description": "文件大小",
+          "type": "integer"
+        },
+        "status": {
+          "description": "状态",
+          "type": "integer"
+        },
+        "url": {
+          "description": "文件URL",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "handler.MessageSendMusicData": {
+      "properties": {
+        "album_url": {
+          "description": "专辑封面地址",
+          "type": "string"
+        },
+        "app_id": {
+          "description": "来源应用 ID，默认 wx5aa333606550dfd5",
+          "type": "string"
+        },
+        "app_name": {
+          "description": "来源应用名称，QQ 音乐默认使用 QQ音乐",
+          "type": "string"
+        },
+        "app_version": {
+          "description": "来源应用版本，QQ 音乐默认使用 54",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "data_url": {
+          "description": "可直接播放的音频地址",
+          "type": "string"
+        },
+        "desc": {
+          "description": "歌手或歌曲描述",
+          "type": "string"
+        },
+        "lyric": {
+          "description": "歌词，支持多行 LRC",
+          "type": "string"
+        },
+        "mid": {
+          "description": "musicShareItem 中的完整音乐标识",
+          "type": "string"
+        },
+        "receiver": {
+          "description": "用户 wxid 或群聊 ID",
+          "type": "string",
+          "example": "wxid_xxx"
+        },
+        "statextstr": {
+          "description": "音乐来源扩展信息",
+          "type": "string"
+        },
+        "title": {
+          "description": "歌曲名称",
+          "type": "string"
+        },
+        "url": {
+          "description": "歌曲分享页面",
+          "type": "string"
+        }
+      },
+      "required": [
+        "data_url",
+        "desc",
+        "receiver",
+        "title",
+        "url"
+      ],
+      "type": "object"
+    },
+    "handler.MessageSendPatData": {
+      "properties": {
+        "patted_username": {
+          "description": "被拍用户 ID",
+          "type": "string",
+          "example": "wxid_xxx"
+        },
+        "receiver": {
+          "description": "会话接收者 ID",
+          "type": "string",
+          "example": "123456@chatroom"
+        }
+      },
+      "required": [
+        "patted_username",
+        "receiver"
+      ],
+      "type": "object"
+    },
+    "messagev3.DisturbSettingTimeSpan": {
+      "properties": {
+        "begin_hour": {
+          "description": "开始小时",
+          "type": "integer"
+        },
+        "begin_min": {
+          "description": "开始分钟",
+          "type": "integer"
+        },
+        "end_hour": {
+          "description": "结束小时",
+          "type": "integer"
+        },
+        "end_min": {
+          "description": "结束分钟",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyContactAdditionalContactList": {
+      "properties": {
+        "item": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/messagev3.ModifyContactAdditionalContactListLinkedinItem"
+            }
+          ],
+          "description": "LinkedIn联系人项"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyContactAdditionalContactListLinkedinItem": {
+      "properties": {
+        "member_id": {
+          "description": "LinkedIn成员ID",
+          "type": "string"
+        },
+        "name": {
+          "description": "LinkedIn名称",
+          "type": "string"
+        },
+        "public_url": {
+          "description": "LinkedIn公开URL",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyContactChatroomInfo": {
+      "properties": {
+        "nickname": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "昵称"
+        },
+        "username": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "用户名"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyContactChatroomMemberData": {
+      "properties": {
+        "count": {
+          "description": "成员数量",
+          "type": "integer"
+        },
+        "info_mask": {
+          "description": "信息掩码",
+          "type": "integer"
+        },
+        "list": {
+          "description": "群成员列表",
+          "items": {
+            "$ref": "#/definitions/messagev3.ModifyContactChatroomMemberDataMemberInfo"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyContactChatroomMemberDataMemberInfo": {
+      "properties": {
+        "big_avatar_url": {
+          "description": "大头像URL",
+          "type": "string"
+        },
+        "chatroom_member_flag": {
+          "description": "群成员标志",
+          "type": "integer"
+        },
+        "display_name": {
+          "description": "显示名称",
+          "type": "string"
+        },
+        "extend_xml": {
+          "description": "入群追溯消息",
+          "type": "string"
+        },
+        "inviter_username": {
+          "description": "邀请者用户名",
+          "type": "string"
+        },
+        "nickname": {
+          "description": "昵称",
+          "type": "string"
+        },
+        "small_avatar_url": {
+          "description": "小头像URL",
+          "type": "string"
+        },
+        "username": {
+          "description": "用户名",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyContactMobileInfo": {
+      "properties": {
+        "count": {
+          "description": "数量",
+          "type": "integer"
+        },
+        "list": {
+          "description": "电话号码列表",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyUserInfoGmailList": {
+      "properties": {
+        "count": {
+          "description": "数量",
+          "type": "integer"
+        },
+        "list": {
+          "description": "列表",
+          "items": {
+            "$ref": "#/definitions/messagev3.ModifyUserInfoGmailListInfo"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.ModifyUserInfoGmailListInfo": {
+      "properties": {
+        "account": {
+          "description": "Gmail账号",
+          "type": "string"
+        },
+        "err_code": {
+          "description": "Gmail错误码",
+          "type": "integer"
+        },
+        "switch": {
+          "description": "Gmail开关",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.MomentsObjectAppInfo": {
+      "properties": {
+        "app_id": {
+          "description": "App ID",
+          "type": "integer"
+        },
+        "map_poi_id": {
+          "description": "地图POI ID",
+          "type": "string"
+        },
+        "r_score": {
+          "description": "R分数",
+          "type": "integer"
+        },
+        "redirect_url": {
+          "description": "重定向URL",
+          "type": "string"
+        },
+        "show_type": {
+          "description": "显示类型",
+          "type": "integer"
+        },
+        "username": {
+          "description": "用户名",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.MomentsObjectCommentInfo": {
+      "properties": {
+        "comment_flag": {
+          "description": "评论标志",
+          "type": "integer"
+        },
+        "comment_id": {
+          "description": "评论ID",
+          "type": "integer"
+        },
+        "comment_id2": {
+          "description": "评论ID2",
+          "type": "integer"
+        },
+        "content": {
+          "description": "内容",
+          "type": "string"
+        },
+        "create_time": {
+          "description": "创建时间",
+          "type": "integer"
+        },
+        "delete_flag": {
+          "description": "删除标志",
+          "type": "integer"
+        },
+        "is_not_rich_text": {
+          "description": "是否非富文本",
+          "type": "integer"
+        },
+        "nickname": {
+          "description": "昵称",
+          "type": "string"
+        },
+        "reply_comment_id": {
+          "description": "回复评论ID",
+          "type": "integer"
+        },
+        "reply_comment_id2": {
+          "description": "回复评论ID2",
+          "type": "integer"
+        },
+        "reply_username": {
+          "description": "回复用户名",
+          "type": "string"
+        },
+        "source": {
+          "description": "来源",
+          "type": "integer"
+        },
+        "type": {
+          "description": "类型",
+          "type": "integer"
+        },
+        "username": {
+          "description": "用户名",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.MomentsObjectPreDownloadInfo": {
+      "properties": {
+        "net_type": {
+          "description": "网络类型",
+          "type": "integer"
+        },
+        "no_pre_download_range": {
+          "description": "不预下载范围",
+          "type": "string"
+        },
+        "percent": {
+          "description": "百分比",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.MomentsObjectRedEnvelops": {
+      "properties": {
+        "report_id": {
+          "description": "上报ID",
+          "type": "integer"
+        },
+        "report_key": {
+          "description": "上报密钥",
+          "type": "integer"
+        },
+        "resource_id": {
+          "description": "资源ID",
+          "type": "integer"
+        },
+        "reward_count": {
+          "description": "打赏数量",
+          "type": "integer"
+        },
+        "reward_user_list": {
+          "description": "打赏用户列表",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.SendMessageResponseResult": {
+      "properties": {
+        "client_id": {
+          "description": "客户端消息ID",
+          "type": "integer"
+        },
+        "code": {
+          "description": "返回码，0-成功，-22-消息已发出但被对方拒收（被拉黑），-44-对方开启了朋友验证（被删除好友）",
+          "type": "integer"
+        },
+        "create_time": {
+          "description": "创建时间",
+          "type": "integer"
+        },
+        "id": {
+          "description": "消息ID",
+          "type": "integer"
+        },
+        "new_id": {
+          "description": "新消息ID",
+          "type": "integer"
+        },
+        "receiver": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "接收者用户名"
+        },
+        "server_time": {
+          "description": "服务器时间",
+          "type": "integer"
+        },
+        "type": {
+          "description": "类型",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.SendPatResponse": {
+      "properties": {
+        "base_response": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/basev3.BaseResponse"
+            }
+          ],
+          "description": "基础响应"
+        },
+        "id": {
+          "description": "消息ID",
+          "type": "integer"
+        },
+        "self_message": {
+          "description": "自定义提示语",
+          "type": "string"
+        },
+        "suffix": {
+          "description": "后缀",
+          "type": "string"
+        },
+        "suffix_version": {
+          "description": "后缀版本",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "messagev3.UploadEmojiResponseResult": {
+      "properties": {
+        "code": {
+          "description": "返回码",
+          "type": "integer"
+        },
+        "id": {
+          "description": "消息ID",
+          "type": "integer"
+        },
+        "md5": {
+          "description": "MD5值",
+          "type": "string"
+        },
+        "new_id": {
+          "description": "新消息ID",
+          "type": "integer"
+        },
+        "offset": {
+          "description": "起始位置",
+          "type": "integer"
+        },
+        "size": {
+          "description": "总长度",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "miniappv3.BizJSAPIGetUserOpenIDResponse": {
+      "properties": {
+        "avatar_url": {
+          "description": "头像URL",
+          "type": "string"
+        },
+        "base_response": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/basev3.BaseResponse"
+            }
+          ],
+          "description": "基础响应"
+        },
+        "friend_relation": {
+          "description": "好友关系",
+          "type": "integer"
+        },
+        "nickname": {
+          "description": "昵称",
+          "type": "string"
+        },
+        "open_id": {
+          "description": "OpenID",
+          "type": "string"
+        },
+        "signature": {
+          "description": "签名",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "miniappv3.GetUsageRecordResponseItem": {
+      "properties": {
+        "app_desc": {
+          "description": "小程序描述",
+          "type": "string"
+        },
+        "is_from_outer": {
+          "description": "是否来自外部",
+          "type": "boolean"
+        },
+        "order": {
+          "description": "排序值",
+          "type": "integer"
+        },
+        "update_time": {
+          "description": "更新时间",
+          "type": "integer"
+        },
+        "username": {
+          "description": "用户名",
+          "type": "string"
+        },
+        "version_type": {
+          "description": "版本类型",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "momentsv3.TimelineResponseAdvertise": {
+      "properties": {
+        "info": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "广告信息"
+        },
+        "object": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/momentsv3.ADObject"
+            }
+          ],
+          "description": "广告对象"
+        },
+        "pos": {
+          "description": "位置",
+          "type": "integer"
+        },
+        "remind_info": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/momentsv3.RemindFriendsInfo"
+            }
+          ],
+          "description": "提醒信息"
+        }
+      },
+      "type": "object"
+    },
+    "momentsv3.TimelineResponseRecommend": {
+      "properties": {
+        "info": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "推荐信息"
+        },
+        "object": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/momentsv3.TimelineResponseRecommendObject"
+            }
+          ],
+          "description": "推荐对象"
+        }
+      },
+      "type": "object"
+    },
+    "momentsv3.TimelineResponseRecommendObject": {
+      "properties": {
+        "moments_object": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/messagev3.MomentsObject"
+            }
+          ],
+          "description": "朋友圈对象"
+        },
+        "recommend_xml": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/wrapperspb.StringValue"
+            }
+          ],
+          "description": "推荐XML"
+        }
+      },
+      "type": "object"
+    },
+    "officialv3.GetA8KeyResponseBizScopeInfo": {
+      "properties": {
+        "api_count": {
+          "description": "API数量",
+          "type": "integer"
+        },
+        "api_list": {
+          "description": "API列表",
+          "items": {
+            "$ref": "#/definitions/wrapperspb.StringValue"
+          },
+          "type": "array"
+        },
+        "scope": {
+          "description": "授权范围",
+          "type": "string"
+        },
+        "scope_description": {
+          "description": "授权范围说明",
+          "type": "string"
+        },
+        "scope_status": {
+          "description": "授权范围状态",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "officialv3.GetA8KeyResponseHTTPHeader": {
+      "properties": {
+        "key": {
+          "description": "键",
+          "type": "string"
+        },
+        "value": {
+          "description": "值",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "officialv3.GetA8KeyResponseJSAPIPermissionBitSet": {
+      "properties": {
+        "value1": {
+          "description": "权限值1",
+          "type": "integer"
+        },
+        "value2": {
+          "description": "权限值2",
+          "type": "integer"
+        },
+        "value3": {
+          "description": "权限值3",
+          "type": "integer"
+        },
+        "value4": {
+          "description": "权限值4",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "officialv3.JSAPIPreVerifyResponseJSAPIResult": {
+      "properties": {
+        "code": {
+          "description": "返回码",
+          "type": "integer"
+        },
+        "error": {
+          "description": "错误信息",
+          "type": "string"
+        },
+        "json": {
+          "description": "微信响应JSON",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "userv3.GetSafetyInfoResponseSafetyDevice": {
+      "properties": {
+        "device_name": {
+          "description": "设备名称",
+          "type": "string"
+        },
+        "device_type": {
+          "description": "设备类型",
+          "type": "string"
+        },
+        "last_time": {
+          "description": "最后登录时间",
+          "type": "integer"
+        },
+        "uuid": {
+          "description": "设备UUID",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "userv3.GetSafetyInfoResponseSafetyInfo": {
+      "properties": {
+        "device_list": {
+          "description": "设备列表",
+          "items": {
+            "$ref": "#/definitions/userv3.GetSafetyInfoResponseSafetyDevice"
+          },
+          "type": "array"
+        },
+        "has_face": {
+          "description": "是否有人脸",
+          "type": "boolean"
+        },
+        "has_password": {
+          "description": "是否有微信密码",
+          "type": "boolean"
+        },
+        "has_voice": {
+          "description": "是否有语音",
+          "type": "boolean"
+        },
+        "switch_face": {
+          "description": "人脸开关",
+          "type": "boolean"
+        },
+        "switch_voice": {
+          "description": "语音开关",
+          "type": "boolean"
         }
       },
       "type": "object"
