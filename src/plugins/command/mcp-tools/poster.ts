@@ -18,7 +18,7 @@ type CachedPoster = {url: string; fingerprint: string};
 
 const SECTION_DEFS: Array<{title: string; color: string; verbs: string[]}> = [
     {title: '一、图像', color: '#2f6bff', verbs: ['图像画图', '图像快画', '图像识图', '图像好看', '图像随机']},
-    {title: '二、视频', color: '#12a36a', verbs: ['视频制作', '视频查询', '视频解析', '视频好看']},
+    {title: '二、视频和艾薇', color: '#12a36a', verbs: ['视频制作', '视频查询', '视频解析', '视频好看', '艾薇识片', '艾薇热榜']},
     {title: '三、语音', color: '#7a5af8', verbs: ['语音朗读', '语音音色', '语音判断']},
     {title: '四、搜索和诗词', color: '#0f9aa8', verbs: ['搜索网页', '搜索热搜', '搜索热点', '搜索话题', '诗词随机', '诗词飞花', '诗词搜索']},
     {title: '五、赛事', color: '#c0392b', verbs: ['赛事联赛', '赛事赛程', '赛事排名', '赛事榜单', '赛事新闻', '赛事赛况']},

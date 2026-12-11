@@ -302,6 +302,19 @@ function imageUrlArgs(ctx: CallCtx): ArgsResult {
     return ok({imageUrl});
 }
 
+async function avscanImageArgs(ctx: CallCtx): Promise<ArgsResult> {
+    const {message, adapter} = ctx;
+    const media = message.quote?.media ?? message.media;
+    // 微信的引用截图可能只有 CDN 文件标识，需要适配器先取回图片。
+    if ((message.quote?.referType === 3 || message.type === 'image') && media?.fileId
+        && !media.publicUrl && !media.url && !firstHttpUrl(ctx.tail)) {
+        const prepared = await adapter?.prepareForDistribution?.({...message, type: 'image', media}, ctx.env);
+        const imageUrl = prepared?.media?.publicUrl || media.thumbUrl;
+        return imageUrl ? ok({imageUrl}) : need('这张引用图没取到，换张截图或把图链写在 #艾薇识片 后面');
+    }
+    return imageUrlArgs(ctx);
+}
+
 function videoPromptArgs(ctx: CallCtx): ArgsResult {
     const prompt = argText(ctx);
     if (!prompt) return need('镜头怎么走写后面，也可以先引用那条再发 #视频制作');
@@ -613,6 +626,10 @@ export const MENUS: Record<string, string[]> = {
         '#视频解析 分享链接',
         '#视频好看 [关键词]',
     ],
+    艾薇: [
+        '#艾薇识片 引用截图或附图链',
+        '#艾薇热榜',
+    ],
     语音: [
         '#语音朗读 [音色] 文字',
         '#语音音色 [关键词] [页码]',
@@ -731,6 +748,9 @@ export const VERBS: VerbRoute[] = [
     {verbs: ['视频查询'], tool: 'query_agnes_video', fail: '还没做好', args: (ctx) => ctx.tail ? ok({videoId: ctx.tail.split(/\s+/u)[0]}) : need('把视频 id 写后面，比如 #视频查询 abcd'), map: 'video'},
     {verbs: ['视频解析'], tool: 'parse_short_video', fail: '这条解析不了', args: parseVideoArgs, map: 'parse-video'},
     {verbs: ['视频好看'], tool: 'fetch_haokan_video', fail: '视频没取到', args: (ctx) => ctx.tail ? ok({query: ctx.tail}) : ok({listCategories: true}), map: 'video'},
+
+    {verbs: ['艾薇识片'], tool: 'avscan_search', fail: '识片失败，确认是可读取的截图后再试', args: avscanImageArgs, map: 'plain-reply'},
+    {verbs: ['艾薇热榜'], tool: 'avscan_hot', fail: '热榜暂时没取到，等会儿再试', args: () => ok({}), map: 'plain-reply'},
     // 语音
     {verbs: ['语音朗读'], tool: 'synthesize_speech', fail: '没念出来，再试下', args: speechArgs, map: 'voice'},
     {verbs: ['语音音色'], tool: 'list_speech_voices', fail: '音色没查到', args: voiceListArgs, map: 'reply'},
