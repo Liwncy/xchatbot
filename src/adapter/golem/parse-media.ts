@@ -21,11 +21,11 @@ export function decodeXmlDeep(text: string): string {
 }
 
 function pickXmlAttr(xml: string, attr: string): string | undefined {
-    const doubleQuoted = new RegExp(`${attr}\\s*=\\s*"([^"]*)"`, 'i');
+    const doubleQuoted = new RegExp(`\\b${attr}\\s*=\\s*"([^"]*)"`, 'i');
     const doubleMatch = xml.match(doubleQuoted);
     if (doubleMatch?.[1]?.trim()) return doubleMatch[1].trim();
 
-    const singleQuoted = new RegExp(`${attr}\\s*=\\s*'([^']*)'`, 'i');
+    const singleQuoted = new RegExp(`\\b${attr}\\s*=\\s*'([^']*)'`, 'i');
     const singleMatch = xml.match(singleQuoted);
     if (singleMatch?.[1]?.trim()) return singleMatch[1].trim();
 
@@ -63,7 +63,7 @@ function locatorOf(raw: string): Pick<InboundMedia, 'url' | 'fileId'> {
 }
 
 function extractEmojiXml(xml: string): string {
-    const start = xml.toLowerCase().indexOf('<emoji');
+    const start = xml.search(/<emoji\b/iu);
     if (start < 0) return xml;
     const from = xml.slice(start);
     const close = from.toLowerCase().indexOf('</emoji>');
@@ -77,6 +77,24 @@ function attachHttpThumb(media: InboundMedia, thumbRaw: string): void {
     if (thumb && looksLikeHttp(thumb) && thumb !== media.url) {
         media.thumbUrl = thumb;
     }
+}
+
+function parseEmojiMedia(xml: string, fallbackXml?: string): InboundMedia | undefined {
+    const emojiXml = extractEmojiXml(xml);
+    // 微信有时把链接和 MD5 分放在引用内容和外层 refermsg 中。
+    const attr = (names: string[]) => firstAttr(emojiXml, names) || (fallbackXml ? firstAttr(fallbackXml, names) : '');
+    const thumb = attr(['thumburl', 'cdnthumburl']);
+    const url = /^https?:\/\/[^\s<>"']+$/iu.test(xml) ? xml
+        : attr(['cdnurl', 'emoji_url', 'externurl']) || thumb || attr(['encrypturl']);
+    const md5 = attr(['md5', 'androidmd5', 'externmd5', 's60v3md5', 's60v5md5']);
+    if (!url && !md5) return undefined;
+    const media: InboundMedia = {...locatorOf(url), ...(md5 ? {md5} : {})};
+    attachHttpThumb(media, thumb);
+    if (media.fileId) {
+        const aesKey = attr(['aeskey']);
+        if (aesKey) media.aesKey = aesKey;
+    }
+    return media;
 }
 
 export function wechatTypeToMessageType(type: number): MessageType {
@@ -102,16 +120,7 @@ export function parseInboundMedia(type: MessageType, rawXml: string): InboundMed
     const xml = decodeXmlDeep(rawXml).trim();
     if (!xml || type === 'text' || type === 'link' || type === 'unknown') return undefined;
 
-    if (type === 'emoji') {
-        const emojiXml = extractEmojiXml(xml);
-        const url = firstAttr(emojiXml, ['cdnurl', 'encrypturl', 'externurl', 'thumburl', 'emoji_url']);
-        const md5 = firstAttr(emojiXml, ['md5', 'androidmd5', 'externmd5', 's60v3md5', 's60v5md5']);
-        if (!url && !md5) return undefined;
-        return {
-            ...locatorOf(url),
-            ...(md5 ? {md5} : {}),
-        };
-    }
+    if (type === 'emoji') return parseEmojiMedia(xml);
 
     if (type === 'image') {
         const locator = firstAttr(xml, ['cdnbigimgurl', 'cdnmidimgurl', 'cdnthumburl']);
@@ -162,6 +171,9 @@ export function parseQuoteMedia(
     fallbackXml?: string,
 ): InboundMedia | undefined {
     const type = wechatTypeToMessageType(referType);
+    if (type === 'emoji') {
+        return parseEmojiMedia(decodeXmlDeep(referContent ?? '').trim(), decodeXmlDeep(fallbackXml ?? ''));
+    }
     return parseInboundMedia(type, referContent ?? '')
         ?? (fallbackXml?.trim() ? parseInboundMedia(type, fallbackXml) : undefined);
 }

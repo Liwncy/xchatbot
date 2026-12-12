@@ -27,7 +27,7 @@ export const golemAdapter: ChannelAdapter = {
 
     async revoke(message, env): Promise<RevokeResult> {
         const referMessageId = message.quote?.referMessageId;
-        if (!referMessageId?.newId) {
+        if (!referMessageId?.newId || referMessageId.createTime == null) {
             return {ok: false, reason: 'incomplete'};
         }
 

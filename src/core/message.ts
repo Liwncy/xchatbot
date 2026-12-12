@@ -7,7 +7,7 @@ export interface QuoteMessageId {
     newIdText?: string;
     clientId?: number;
     clientIdText?: string;
-    createTime: number;
+    createTime?: number;
 }
 
 export interface InboundMedia {

@@ -64,8 +64,15 @@ export async function prepareEmojiImage(imageUrl: string): Promise<{url: string;
     if (!response.ok) throw new Error(`图没拉下来 ${response.status}`);
     const headerMime = response.headers.get('content-type')?.split(';')[0]?.trim() || '';
     const buffer = await response.arrayBuffer();
-    const meta = readImageMeta(buffer, headerMime || undefined);
-    const mime = meta.mime || headerMime || 'image/gif';
+    return prepareEmojiBytes(imageUrl, buffer, readImageMeta(buffer, headerMime));
+}
+
+export async function prepareEmojiBytes(
+    imageUrl: string,
+    buffer: ArrayBuffer,
+    meta: ImageMeta,
+): Promise<{url: string; meta: ImageMeta}> {
+    const mime = meta.mime || 'image/gif';
     if (mime === 'image/gif') {
         const still = await gifContentFramePng(new Uint8Array(buffer));
         if (still) {

@@ -48,14 +48,16 @@ function extractReferMessageId(refermsg: string): QuoteMessageId | undefined {
     const clientIdTextFromSource = extractClientIdTextFromMsgsource(msgsource);
     const clientIdFromSource = clientIdTextFromSource ? Number.parseInt(clientIdTextFromSource, 10) : undefined;
 
-    if (!newIdText || newId == null || createTimeRaw == null) return undefined;
+    // 原消息回查只需要消息 ID，部分引用没有携带时间。
+    if (!newIdText || newId == null) return undefined;
 
     return {
         newId,
         newIdText,
         clientId: clientIdFromTag ?? clientIdFromSource,
         clientIdText: clientIdTextFromTag ?? clientIdTextFromSource,
-        createTime: createTimeRaw > 1_000_000_000_000 ? Math.floor(createTimeRaw / 1000) : createTimeRaw,
+        createTime: createTimeRaw != null && createTimeRaw > 1_000_000_000_000
+            ? Math.floor(createTimeRaw / 1000) : createTimeRaw,
     };
 }
 

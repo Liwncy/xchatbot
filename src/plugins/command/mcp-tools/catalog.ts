@@ -25,6 +25,7 @@ import {matchXuanxueCommand, xuanxueText} from './keywords.js';
 import type {McpToolResult} from '../../../mcp/client.js';
 import {nekoGate, syncNekoOwnerFromResult} from './neko-gate.js';
 import {boardPick, openBoardItem, openMatchQuery, rememberMatchBoard} from './match-board.js';
+import {resolveAvscanEmoji} from './avscan.js';
 
 export type CallCtx = {
     command: string;
@@ -304,15 +305,22 @@ function imageUrlArgs(ctx: CallCtx): ArgsResult {
 
 async function avscanImageArgs(ctx: CallCtx): Promise<ArgsResult> {
     const {message, adapter} = ctx;
+    const explicitUrl = firstHttpUrl(ctx.tail);
+    if (explicitUrl) return ok({imageUrl: explicitUrl});
+    if (message.quote?.referType === 47 || message.type === 'emoji') {
+        const imageUrl = await resolveAvscanEmoji(ctx);
+        return imageUrl ? ok({imageUrl}) : need('这张表情没取到画面，截个图再引用它发 #艾薇识片');
+    }
     const media = message.quote?.media ?? message.media;
     // 微信的引用截图可能只有 CDN 文件标识，需要适配器先取回图片。
     if ((message.quote?.referType === 3 || message.type === 'image') && media?.fileId
-        && !media.publicUrl && !media.url && !firstHttpUrl(ctx.tail)) {
+        && !media.publicUrl && !media.url) {
         const prepared = await adapter?.prepareForDistribution?.({...message, type: 'image', media}, ctx.env);
         const imageUrl = prepared?.media?.publicUrl || media.thumbUrl;
         return imageUrl ? ok({imageUrl}) : need('这张引用图没取到，换张截图或把图链写在 #艾薇识片 后面');
     }
-    return imageUrlArgs(ctx);
+    const imageUrl = mediaUrl(message, '');
+    return imageUrl ? ok({imageUrl}) : need('引用截图或表情发 #艾薇识片，也可以在口令后附图链');
 }
 
 function videoPromptArgs(ctx: CallCtx): ArgsResult {
@@ -627,8 +635,8 @@ export const MENUS: Record<string, string[]> = {
         '#视频好看 [关键词]',
     ],
     艾薇: [
-        '#艾薇识片 引用截图或附图链，返回前5',
-        '#艾薇热榜',
+        '#艾薇识片 引用截图、表情或附图链，最多 5 条',
+        '#艾薇热榜 查看前 10 名',
     ],
     语音: [
         '#语音朗读 [音色] 文字',
@@ -749,7 +757,7 @@ export const VERBS: VerbRoute[] = [
     {verbs: ['视频解析'], tool: 'parse_short_video', fail: '这条解析不了', args: parseVideoArgs, map: 'parse-video'},
     {verbs: ['视频好看'], tool: 'fetch_haokan_video', fail: '视频没取到', args: (ctx) => ctx.tail ? ok({query: ctx.tail}) : ok({listCategories: true}), map: 'video'},
 
-    {verbs: ['艾薇识片'], tool: 'avscan_search', fail: '识片失败，确认是可读取的截图后再试', args: avscanImageArgs, map: 'plain-reply'},
+    {verbs: ['艾薇识片'], tool: 'avscan_search', fail: '识片失败，换张截图或表情再试', args: avscanImageArgs, map: 'plain-reply'},
     {verbs: ['艾薇热榜'], tool: 'avscan_hot', fail: '热榜暂时没取到，等会儿再试', args: () => ok({}), map: 'plain-reply'},
     // 语音
     {verbs: ['语音朗读'], tool: 'synthesize_speech', fail: '没念出来，再试下', args: speechArgs, map: 'voice'},

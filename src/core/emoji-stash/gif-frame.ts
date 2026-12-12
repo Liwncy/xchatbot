@@ -1,7 +1,7 @@
 /** 从 GIF 里挑有内容的一帧，编成 PNG，给看图模型用。 */
 
 const MAX_SIDE = 512;
-const MAX_GIF_BYTES = 200_000;
+const SCAN_BYTES = 200_000;
 const DECODE_FRAMES = 2;
 
 function interlacedRows(height: number): number[] {
@@ -17,7 +17,8 @@ function readSubBlocks(bytes: Uint8Array, offset: number): {data: Uint8Array; ne
     const parts: Uint8Array[] = [];
     let size = 0;
     let cursor = offset;
-    while (cursor < bytes.length) {
+    while (true) {
+        if (cursor >= bytes.length) return null;
         const length = bytes[cursor];
         cursor += 1;
         if (length === 0) break;
@@ -162,7 +163,7 @@ function parseGifFrames(bytes: Uint8Array): {width: number; height: number; fram
 
     const frames: GifPackedFrame[] = [];
     let transparent: number | null = null;
-    while (cursor < bytes.length) {
+    while (cursor < bytes.length && cursor < SCAN_BYTES && frames.length < 32) {
         const marker = bytes[cursor];
         cursor += 1;
         if (marker === 0x3b) break;
@@ -201,7 +202,7 @@ function parseGifFrames(bytes: Uint8Array): {width: number; height: number; fram
         const minCodeSize = bytes[cursor];
         cursor += 1;
         const image = readSubBlocks(bytes, cursor);
-        if (!image) return null;
+        if (!image) break;
         cursor = image.next;
         const pixelCount = frameWidth * frameHeight;
         if (pixelCount <= 0 || pixelCount > MAX_SIDE * MAX_SIDE) return null;
@@ -327,11 +328,10 @@ async function encodePng(rgba: Uint8Array, width: number, height: number): Promi
     return out;
 }
 
-/** 有内容就返回那一帧的 PNG。空帧、太大、解不开都返回 null。 */
+/** 长动图只采样开头，给跨过扫描边界的一帧留出有限的读取空间。 */
 export async function gifContentFramePng(bytes: Uint8Array): Promise<Uint8Array | null> {
-    if (bytes.byteLength > MAX_GIF_BYTES) return null;
     try {
-        const frame = pickInkFrame(bytes);
+        const frame = pickInkFrame(bytes.subarray(0, SCAN_BYTES * 2));
         if (!frame) return null;
         return await encodePng(frame.rgba, frame.width, frame.height);
     } catch {
