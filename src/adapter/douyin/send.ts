@@ -5,38 +5,49 @@ import {recordOutboundChatMessage} from '../../core/chat-log/index.js';
 import {logger} from '../../utils/logger.js';
 import type {SendReceipt} from '../types.js';
 import {resolveDouyinChatId} from './chat.js';
+import type {DouyinInbound, DouyinReferenceInfo} from './parse.js';
 import {signBody} from './sign.js';
 
+type SendExtras = {referenceInfo?: DouyinReferenceInfo};
+
 type SendPayload =
-    | {chatId: string; type: 'text'; text: string}
-    | {chatId: string; type: 'image'; url: string}
-    | {chatId: string; type: 'video'; url: string}
-    | {chatId: string; type: 'file'; url: string; name?: string}
-    | {chatId: string; type: 'emoji'; emoji: string}
-    | {chatId: string; type: 'link'; url: string; title?: string; desc?: string; thumbUrl?: string};
+    | ({chatId: string; type: 'text'; text: string} & SendExtras)
+    | ({chatId: string; type: 'image'; url: string} & SendExtras)
+    | ({chatId: string; type: 'video'; url: string} & SendExtras)
+    | ({chatId: string; type: 'file'; url: string; name?: string} & SendExtras)
+    | ({chatId: string; type: 'emoji'; emoji: string} & SendExtras)
+    | ({chatId: string; type: 'link'; url: string; title?: string; desc?: string; thumbUrl?: string} & SendExtras);
 
 function sidecarBase(env: Env): string {
     return env.DOUYIN_API_BASE_URL?.trim().replace(/\/+$/, '') ?? '';
 }
 
-function toPayload(reply: ReplyMessage, chatId: string): SendPayload | null {
+function referenceOf(message: IncomingMessage): DouyinReferenceInfo | undefined {
+    if (message.platform !== 'douyin' || !message.raw || typeof message.raw !== 'object' || Array.isArray(message.raw)) return undefined;
+    const reference = (message.raw as DouyinInbound).referenceInfo;
+    return reference?.referencedMessageId?.trim() && reference.hint?.trim() ? reference : undefined;
+}
+
+function toPayload(reply: ReplyMessage, chatId: string, referenceInfo?: DouyinReferenceInfo): SendPayload | null {
     const directed = reply.to?.trim() ?? '';
     const target = directed.includes(':') ? directed : chatId;
+    const extras: SendExtras = referenceInfo && !directed ? {referenceInfo} : {};
     switch (reply.type) {
         case 'text': {
             const text = reply.content.trim();
-            return text ? {chatId: target, type: 'text', text} : null;
+            return text ? {chatId: target, type: 'text', text, ...extras} : null;
         }
         case 'image':
-            return {chatId: target, type: 'image', url: reply.url};
+            return {chatId: target, type: 'image', url: reply.url, ...extras};
         case 'video':
-            return {chatId: target, type: 'video', url: reply.url};
+            return {chatId: target, type: 'video', url: reply.url, ...extras};
         case 'file':
             return {
                 chatId: target,
                 type: 'file',
                 url: reply.url,
                 ...(reply.name?.trim() ? {name: reply.name.trim()} : {}),
+                ...extras,
             };
         case 'link':
             return {
@@ -46,12 +57,13 @@ function toPayload(reply: ReplyMessage, chatId: string): SendPayload | null {
                 title: reply.title,
                 ...(reply.desc?.trim() ? {desc: reply.desc.trim()} : {}),
                 ...(reply.thumbUrl?.trim() ? {thumbUrl: reply.thumbUrl.trim()} : {}),
+                ...extras,
             };
         case 'emoji':
-            if (reply.url?.trim()) return {chatId: target, type: 'image', url: reply.url.trim()};
-            return {chatId: target, type: 'text', text: '表情发不了'};
+            if (reply.url?.trim()) return {chatId: target, type: 'image', url: reply.url.trim(), ...extras};
+            return {chatId: target, type: 'text', text: '表情发不了', ...extras};
         default:
-            return {chatId: target, type: 'text', text: '这条发不了'};
+            return {chatId: target, type: 'text', text: '这条发不了', ...extras};
     }
 }
 
@@ -100,9 +112,10 @@ export async function sendDouyinReplies(
     const outbound = chatId === message.chatId ? message : {...message, chatId};
 
     const receipts: SendReceipt[] = [];
+    const referenceInfo = referenceOf(message);
     let replyIndex = 0;
     for (const reply of replies) {
-        const payload = toPayload(reply, outbound.chatId);
+        const payload = toPayload(reply, outbound.chatId, referenceInfo);
         if (!payload) continue;
         let receipt: SendReceipt;
         try {
