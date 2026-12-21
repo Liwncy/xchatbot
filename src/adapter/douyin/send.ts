@@ -67,13 +67,23 @@ function toPayload(reply: ReplyMessage, chatId: string, referenceInfo?: DouyinRe
     }
 }
 
-async function postSidecar(env: Env, path: string, payload: unknown): Promise<{ok: boolean; outboundId?: string}> {
+async function postSidecar(env: Env, path: string, payload: unknown): Promise<{
+    ok: boolean;
+    outboundId?: string;
+    reason?: string;
+    statusCode?: number;
+    checkCode?: number;
+}> {
     const base = sidecarBase(env);
     const token = env.DOUYIN_TOKEN?.trim() ?? '';
     if (!base || !token) return {ok: false};
     const body = JSON.stringify(payload);
     const timestamp = String(Math.floor(Date.now() / 1000));
     const signature = await signBody(token, timestamp, body);
+    const type = payload && typeof payload === 'object' && !Array.isArray(payload)
+        ? (payload as {type?: unknown}).type
+        : undefined;
+    const timeoutMs = type === 'image' || type === 'video' ? 60_000 : 20_000;
     const response = await fetch(`${base}${path}`, {
         method: 'POST',
         headers: {
@@ -82,16 +92,27 @@ async function postSidecar(env: Env, path: string, payload: unknown): Promise<{o
             'x-signature': signature,
         },
         body,
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(timeoutMs),
     });
     let outboundId: string | undefined;
+    let reason: string | undefined;
+    let statusCode: number | undefined;
+    let checkCode: number | undefined;
     try {
-        const data = await response.json() as {outboundId?: unknown};
+        const data = await response.json() as {
+            outboundId?: unknown;
+            reason?: unknown;
+            statusCode?: unknown;
+            checkCode?: unknown;
+        };
         if (typeof data.outboundId === 'string' && data.outboundId.trim()) outboundId = data.outboundId.trim();
+        if (typeof data.reason === 'string' && data.reason.trim()) reason = data.reason.trim();
+        if (typeof data.statusCode === 'number' && Number.isSafeInteger(data.statusCode)) statusCode = data.statusCode;
+        if (typeof data.checkCode === 'number' && Number.isSafeInteger(data.checkCode)) checkCode = data.checkCode;
     } catch {
         outboundId = undefined;
     }
-    return {ok: response.ok, outboundId};
+    return {ok: response.ok, outboundId, reason, statusCode, checkCode};
 }
 
 export async function sendDouyinReplies(
@@ -120,6 +141,15 @@ export async function sendDouyinReplies(
         let receipt: SendReceipt;
         try {
             const result = await postSidecar(env, '/send', payload);
+            if (!result.ok) {
+                logger.warn('抖音发送未确认', {
+                    messageId: message.messageId,
+                    type: payload.type,
+                    reason: result.reason,
+                    statusCode: result.statusCode,
+                    checkCode: result.checkCode,
+                });
+            }
             receipt = {ok: result.ok, ...(result.outboundId ? {outboundId: result.outboundId} : {})};
         } catch (error) {
             logger.error('抖音发送失败', {
