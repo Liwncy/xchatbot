@@ -83,7 +83,7 @@ async function postSidecar(env: Env, path: string, payload: unknown): Promise<{
     const type = payload && typeof payload === 'object' && !Array.isArray(payload)
         ? (payload as {type?: unknown}).type
         : undefined;
-    const timeoutMs = type === 'image' || type === 'video' ? 60_000 : 20_000;
+    const timeoutMs = type === 'text' || type === 'image' || type === 'video' ? 60_000 : 20_000;
     const response = await fetch(`${base}${path}`, {
         method: 'POST',
         headers: {
