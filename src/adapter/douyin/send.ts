@@ -15,6 +15,7 @@ type SendPayload =
     | ({chatId: string; type: 'image'; url: string} & SendExtras)
     | ({chatId: string; type: 'video'; url: string} & SendExtras)
     | ({chatId: string; type: 'file'; url: string; name?: string} & SendExtras)
+    | ({chatId: string; type: 'voice'; url: string; name?: string} & SendExtras)
     | ({chatId: string; type: 'emoji'; emoji: string} & SendExtras)
     | ({chatId: string; type: 'link'; url: string; title?: string; desc?: string; thumbUrl?: string} & SendExtras);
 
@@ -49,6 +50,14 @@ function toPayload(reply: ReplyMessage, chatId: string, referenceInfo?: DouyinRe
                 ...(reply.name?.trim() ? {name: reply.name.trim()} : {}),
                 ...extras,
             };
+        case 'voice':
+            return {
+                chatId: target,
+                type: 'voice',
+                url: reply.url,
+                name: `voice.${reply.format?.trim().replace(/[^a-z0-9]/giu, '') || 'm4a'}`,
+                ...extras,
+            };
         case 'link':
             return {
                 chatId: target,
@@ -60,7 +69,7 @@ function toPayload(reply: ReplyMessage, chatId: string, referenceInfo?: DouyinRe
                 ...extras,
             };
         case 'emoji':
-            if (reply.url?.trim()) return {chatId: target, type: 'image', url: reply.url.trim(), ...extras};
+            if (reply.url?.trim()) return {chatId: target, type: 'emoji', emoji: reply.url.trim(), ...extras};
             return {chatId: target, type: 'text', text: '表情发不了', ...extras};
         default:
             return {chatId: target, type: 'text', text: '这条发不了', ...extras};
@@ -83,7 +92,7 @@ async function postSidecar(env: Env, path: string, payload: unknown): Promise<{
     const type = payload && typeof payload === 'object' && !Array.isArray(payload)
         ? (payload as {type?: unknown}).type
         : undefined;
-    const timeoutMs = type === 'text' || type === 'image' || type === 'video' ? 60_000 : 20_000;
+    const timeoutMs = typeof type === 'string' ? 60_000 : 20_000;
     const response = await fetch(`${base}${path}`, {
         method: 'POST',
         headers: {
